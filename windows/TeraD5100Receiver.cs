@@ -531,9 +531,9 @@ namespace TeraD5100Receiver
                 {
                     if (i + 1 < text.Length && text[i + 1] == '\n') i++;
                     if (TapVk(VK_RETURN, false)) typed++; else blocked++;
-                    Thread.Sleep(14);
+                    Thread.Sleep(25);
                 }
-                else if (c == '\n') { if (TapVk(VK_RETURN, false)) typed++; else blocked++; Thread.Sleep(14); }
+                else if (c == '\n') { if (TapVk(VK_RETURN, false)) typed++; else blocked++; Thread.Sleep(25); }
                 else if (c == '\t') { if (TapVk(VK_TAB, false)) typed++; else blocked++; Thread.Sleep(12); }
                 else if (c == '\b') { if (TapVk(VK_BACK, false)) typed++; else blocked++; Thread.Sleep(8); }
                 else if (c == '\u001B') { if (TapVk(VK_ESCAPE, false)) typed++; else blocked++; Thread.Sleep(8); }
@@ -544,7 +544,9 @@ namespace TeraD5100Receiver
                 else if (c >= 32)
                 {
                     if (TapUnicode(c)) typed++; else blocked++;
-                    if (typed % 24 == 0) Thread.Sleep(4);
+                    // Piccola pausa tra i caratteri: le finestre moderne (es. Blocco note) leggono
+                    // l'input Unicode in modo asincrono e a piena velocita' perdono/ripetono caratteri.
+                    Thread.Sleep(4);
                 }
                 else
                 {
@@ -830,6 +832,7 @@ namespace TeraD5100Receiver
         private Label lblServer;
         private Label lblDevice;
         private CheckBox chkHid;
+        private readonly object hidLock = new object();
         private Label lblDispInfo;
         private TextBox txtWire;
         private TextBox txtHex;
@@ -1400,8 +1403,11 @@ namespace TeraD5100Receiver
             {
                 string sIface = Json.Str(msg, "iface", "");
                 if (sIface.Length > 0) lastIface = sIface;
-                string outcome;
-                bool typed = Deliver(msg, "scan", 1, 1, out outcome);
+                string outcome = "";
+                bool typed = false;
+                // Un solo invio HID alla volta (anche con piu' dispositivi collegati): due digitazioni
+                // contemporanee intreccerebbero i caratteri nella finestra attiva.
+                lock (hidLock) { typed = Deliver(msg, "scan", 1, 1, out outcome); }
                 Dictionary<string, object> ack = new Dictionary<string, object>();
                 ack["v"] = (double)1;
                 ack["type"] = "ack";
@@ -1423,17 +1429,20 @@ namespace TeraD5100Receiver
                 string bIface = Json.Str(msg, "iface", "");
                 if (bIface.Length > 0) lastIface = bIface;
                 if (items.Count > 0) AddLog("Carica tutti i codici: ricevuti " + items.Count + " record dalla memoria flash");
-                for (int i = 0; i < items.Count; i++)
+                lock (hidLock)
                 {
-                    Dictionary<string, object> it = items[i] as Dictionary<string, object>;
-                    if (it == null) continue;
-                    if (bIface.Length > 0 && !it.ContainsKey("iface")) it["iface"] = bIface;
-                    string outcome;
-                    bool typed = Deliver(it, "memory", i + 1, items.Count, out outcome);
-                    anyTyped = anyTyped || typed;
-                    lastOutcome = outcome;
-                    count++;
-                    if (i + 1 < items.Count) Thread.Sleep(70);
+                    for (int i = 0; i < items.Count; i++)
+                    {
+                        Dictionary<string, object> it = items[i] as Dictionary<string, object>;
+                        if (it == null) continue;
+                        if (bIface.Length > 0 && !it.ContainsKey("iface")) it["iface"] = bIface;
+                        string outcome;
+                        bool typed = Deliver(it, "memory", i + 1, items.Count, out outcome);
+                        anyTyped = anyTyped || typed;
+                        lastOutcome = outcome;
+                        count++;
+                        if (i + 1 < items.Count) Thread.Sleep(70);
+                    }
                 }
                 Dictionary<string, object> ack = new Dictionary<string, object>();
                 ack["v"] = (double)1;

@@ -219,10 +219,10 @@ public class MainActivity extends Activity implements LinkClient.Listener {
     private EditText connHostEdit, connPortEdit;
     private LinearLayout connFoundBox;
 
-    /** Codice da mostrare nell'interfaccia: senza caratteri GS (0x1D), con gli altri controlli in escape visibile. */
+    /** Codice da mostrare nell'interfaccia: senza GS (0x1D) né parentesi, con gli altri controlli in escape visibile. */
     private static String visibleCode(String raw) {
         if (raw == null) return "";
-        return TeraEngine.escapeVisible(raw.replace("\u001d", ""));
+        return TeraEngine.escapeVisible(raw.replace("\u001d", "").replace("(", "").replace(")", ""));
     }
 
     private int dp(float v) {
@@ -1025,7 +1025,7 @@ public class MainActivity extends Activity implements LinkClient.Listener {
         lockShown = true;
         lockPoints = frameToDisplayNormalized(framePts);
         String label = formatLabel(format);
-        String preview = code.replace("\u001d", "").replace('\n', ' ').replace('\r', ' ');
+        String preview = code.replace("\u001d", "").replace("(", "").replace(")", "").replace('\n', ' ').replace('\r', ' ');
         if (preview.length() > 26) preview = preview.substring(0, 26) + "…";
         if (previewState != null) {
             previewState.setText("✓ " + label + " agganciato" + (preview.isEmpty() ? "" : " · " + preview));
@@ -1098,7 +1098,15 @@ public class MainActivity extends Activity implements LinkClient.Listener {
             finishOutcome(o, false);
             return;
         }
-        ui.postDelayed(p.timeout, ACK_TIMEOUT_MS);
+        // Attesa ack proporzionale alla lunghezza del batch: il ricevitore digita i codici con una
+        // piccola pausa tra i caratteri, quindi lotti grandi richiedono piu' di ACK_TIMEOUT_MS.
+        long timeoutMs = ACK_TIMEOUT_MS;
+        if (o.items != null) {
+            int chars = 0;
+            for (WireItem w : o.items) chars += w.wire == null ? 0 : w.wire.length();
+            timeoutMs = Math.max(ACK_TIMEOUT_MS, 1500L + chars * 12L);
+        }
+        ui.postDelayed(p.timeout, timeoutMs);
     }
 
     private boolean sendOutcome(String id, Outcome o) {

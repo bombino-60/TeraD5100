@@ -326,6 +326,11 @@ possono usare sulla pistola reale per ottenere lo stesso risultato:
 
 - **Sostituzione GS Off** (`%%SpecCodeEE`, default come manuale): toglie il carattere `0x1D`; il GS
   iniziale (FNC1) non viene mai trasmesso né mostrato;
+- **Parentesi eliminate**: i caratteri `(` e `)` presenti nel contenuto del codice vengono sostituiti
+  con **nulla** (non con uno spazio), sia nel testo trasmesso sia in quello mostrato in MEMORIA/dettaglio
+  (es. `(01)08000246006851(10)250241(17)300331` → `01080002460068511025024117300331`). Il Tera D5100
+  reale non ha un codice di programmazione per sostituire caratteri interni (solo prefisso/suffisso,
+  caratteri nascosti ai bordi e sostituzione GS): questa pulizia è dell'emulatore;
 - **Terminatore LF & CR** (`%%SpecCode9E`, default del manuale e dell'app, una tantum anche per chi
   aggiorna): alla fine di ogni codice letto aggiunge `\r\n` (Invio), così **ogni riga letta va a capo**;
   eventuali CR/LF interni al contenuto vengono rimossi, quindi **nessun a capo intermedio**. Per non avere
@@ -339,7 +344,7 @@ Esempi (testo trasmesso = testo letto, senza GS; in coda LF & CR salvo impostazi
 | Codice letto | Testo trasmesso |
 |---|---|
 | `\x1D01008848380237031728100810260408-0952` | `01008848380237031728100810260408-0952` |
-| `(01)08000246006851 (10)250241 (17)300331` | `(01)08000246006851 (10)250241 (17)300331` |
+| `(01)08000246006851 (10)250241 (17)300331` | `01080002460068511025024117300331` |
 | `010800024600685110250241<GS>17300331` | `01080002460068511025024117300331` |
 | `010404950049779410402004286<GS>112401281729010137352402775023` | `010404950049779410402004286112401281729010137352402775023` |
 | `ART-001` | `ART-001` |
@@ -408,6 +413,10 @@ Nell'emulatore:
 | Ricevitore | **Non usa la tastiera HID**: scrive i byte esatti del codice (codice + terminatore, con GS/TAB/CR/LF intatti) sul **COM virtuale** e risponde con esito `USB-COM -> COM virtuale: N byte inviati (...)`. |
 | Display exe | Mostra la forma esatta come sempre (es. `COM-12345\r\n`), HEX ed esito con il dettaglio dei canali raggiunti (`TCP 127.0.0.1:51702 x1`, `pipe x1`, `COMx`). |
 | `Carica tutti i codici` | I record della memoria flash vengono scritti in sequenza sul COM virtuale (batch); dopo l'ack i codici restano in memoria. |
+
+**Stabilità digitazione HID**: il ricevitore invia un solo carattere alla volta con una piccola pausa
+(4 ms; 25 ms sull'Invio) e serializza le digitazioni (`hidLock`), così più dispositivi collegati o lotti
+di più codici non si intrecciano; l'app attende l'ack in modo proporzionale alla lunghezza del batch.
 
 **Canali del COM virtuale** (il programma di destinazione li apre come una porta seriale):
 
