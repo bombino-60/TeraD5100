@@ -286,12 +286,13 @@ public final class DecoderTest {
         check("Motore: Data Matrix in tempo reale -> in attesa di ack", o.awaitingAck && "data".equals(o.kind), o.status + " " + o.message);
         check("Motore: wire = codice + terminatore LF&CR", (dmText + "\r\n").equals(o.wire), vis(o.wire));
         TeraEngine.Outcome o2 = eng.process(new TeraEngine.Input(qrGs, "QR_CODE", System.currentTimeMillis()));
-        String qrNorm = "(01)04049500497794(10)402004286(17)01/01/2029(11)28/01/2024(37)352402775023";
-        // Codice GS1 normalizzato con AI tra parentesi, adatto anche a un ambiente di testo libero
-        check("Motore: QR GS1 normalizzato con AI (01,10,17,11,...)", o2.awaitingAck && (qrNorm + "\r\n").equals(o2.wire), vis(o2.wire));
-        eng.settings.set("gs", "false");
+        String qrWire = qrGs.replace("\u001d", "");
+        // Nessuna normalizzazione/riordino: il codice trasmesso e' quello letto con i soli settaggi del
+        // manuale (Sostituzione GS Off toglie il GS; il terminatore dipende dall'impostazione, qui LF&CR)
+        check("Motore: QR trasmesso senza GS, ordine originale", o2.awaitingAck && (qrWire + "\r\n").equals(o2.wire), vis(o2.wire));
+        eng.settings.set("gs", "true");
         TeraEngine.Outcome o3 = eng.process(new TeraEngine.Input(qrGs, "QR_CODE", System.currentTimeMillis()));
-        check("Motore: QR GS1 resta normalizzato anche con GS Off", o3.awaitingAck && (qrNorm + "\r\n").equals(o3.wire), vis(o3.wire));
+        check("Motore: QR con Sostituzione GS On mantiene il GS", o3.awaitingAck && (qrGs + "\r\n").equals(o3.wire), vis(o3.wire));
 
         System.out.println("\nTest decoder: " + passed + " superati, " + failed + " falliti");
         if (failed > 0) System.exit(1);

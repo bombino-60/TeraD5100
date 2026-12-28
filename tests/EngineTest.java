@@ -326,29 +326,34 @@ public final class EngineTest {
         scan(eng, "A8E7A0", "CODE_128");
         eq("codeId: off", "12345\r\n", eng.formatWire("12345", "CODE_128", clock));
 
-        // GS replacement: default emulatore On (GS mantenuto: trasmesso = visualizzato)
-        eq("GS default (On): mantenuto", "0101234567890128\u001dABC\r\n", eng.formatWire("0101234567890128\u001dABC", "CODE_128", clock));
-        scan(eng, "%%SpecCodeEE", "CODE_128");
-        eq("GS off: rimosso", "0101234567890128ABC\r\n", eng.formatWire("0101234567890128\u001dABC", "CODE_128", clock));
+        // GS replacement: default Off come nel manuale (il GS non viene trasmesso)
+        eq("GS default (Off): rimosso", "0101234567890128ABC\r\n", eng.formatWire("0101234567890128\u001dABC", "CODE_128", clock));
         scan(eng, "%%SpecCodeEF", "CODE_128");
-        eq("GS on di nuovo: mantenuto", "0101234567890128\u001dABC\r\n", eng.formatWire("0101234567890128\u001dABC", "CODE_128", clock));
+        eq("GS on: mantenuto", "0101234567890128\u001dABC\r\n", eng.formatWire("0101234567890128\u001dABC", "CODE_128", clock));
+        scan(eng, "%%SpecCodeEE", "CODE_128");
+        eq("GS off di nuovo: rimosso", "0101234567890128ABC\r\n", eng.formatWire("0101234567890128\u001dABC", "CODE_128", clock));
 
-        // FNC1 iniziale (GS 0x1D davanti al codice GS1) rimosso: visualizzato = trasmesso
+        // FNC1 iniziale (GS 0x1D davanti al codice GS1) rimosso; nessuna normalizzazione: il codice
+        // trasmesso e' quello letto, nell'ordine originale, con i soli settaggi del manuale
         TeraEngine e0 = new TeraEngine();
-        e0.settings.set("gs", "true");
         Outcome fnc = scan(e0, "\u001d01008848380237031728100810260408-0952", "DATA_MATRIX");
         eq("FNC1 iniziale rimosso dal codice", "01008848380237031728100810260408-0952", fnc.raw);
-        eq("codice trasmesso normalizzato con AI: 01, 10, 17, 11",
-                "(01)00884838023703(10)0952(17)08/10/2028(11)08/04/2026\r\n", fnc.wire);
+        eq("codice trasmesso = codice letto, ordine originale (01,17,10)",
+                "01008848380237031728100810260408-0952\r\n", fnc.wire);
 
-        // Codice GS1 con separatore GS interno: trasmesso normalizzato con gli stessi valori
+        // Con Sostituzione GS Off (default manuale) il GS interno viene rimosso: numeri in ordine
         Outcome gsKeep = scan(e0, "010404950049779410402004286\u001d112401281729010137352402775023", "QR_CODE");
-        eq("GS1 con GS interno normalizzato (01,10,17,11 + altri)",
-                "(01)04049500497794(10)402004286(17)01/01/2029(11)28/01/2024(37)352402775023\r\n", gsKeep.wire);
+        eq("GS interno rimosso (GS Off), ordine originale",
+                "010404950049779410402004286112401281729010137352402775023\r\n", gsKeep.wire);
 
         // Codice non GS1: trasmesso invariato
         Outcome plain = scan(e0, "ART-001", "QR_CODE");
         eq("codice non GS1 trasmesso invariato", "ART-001\r\n", plain.wire);
+
+        // Terminatore Nessuno (%%SpecCode9F): nessun carattere in coda, unica riga senza Invio
+        e0.settings.set("terminator", "none");
+        Outcome noTerm = scan(e0, "01008848380237031728100810260408-0952", "DATA_MATRIX");
+        eq("terminatore Nessuno: nessun \\r\\n in coda", "01008848380237031728100810260408-0952", noTerm.wire);
     }
 
     private static void testEanUpc() {

@@ -219,6 +219,12 @@ public class MainActivity extends Activity implements LinkClient.Listener {
     private EditText connHostEdit, connPortEdit;
     private LinearLayout connFoundBox;
 
+    /** Codice da mostrare nell'interfaccia: senza caratteri GS (0x1D), con gli altri controlli in escape visibile. */
+    private static String visibleCode(String raw) {
+        if (raw == null) return "";
+        return TeraEngine.escapeVisible(raw.replace("\u001d", ""));
+    }
+
     private int dp(float v) {
         return Ui.dp(this, v);
     }
@@ -322,10 +328,12 @@ public class MainActivity extends Activity implements LinkClient.Listener {
             prefs.edit().putBoolean("dmDefaultOn", true).apply();
             saveEngine();
         }
-        // Una tantum: Sostituzione GS On di default nell'emulatore (trasmesso = visualizzato, GS inclusi).
-        if (!prefs.getBoolean("gsDefaultOn", false)) {
-            engine.settings.gs = true;
-            prefs.edit().putBoolean("gsDefaultOn", true).apply();
+        // Una tantum: Sostituzione GS Off (come il default del manuale): il carattere GS (0x1D) non
+        // viene trasmesso né mostrato. I codici GS1 restano comunque normalizzati con gli AI tra
+        // parentesi, quindi lotto/date non perdono i separatori.
+        if (!prefs.getBoolean("gsDefaultOff", false)) {
+            engine.settings.gs = false;
+            prefs.edit().putBoolean("gsDefaultOff", true).apply();
             saveEngine();
         }
         // Una tantum: terminatore "Nessuno" (codice manuale %%SpecCode9F) di default nell'app, cosi' il
@@ -732,7 +740,7 @@ public class MainActivity extends Activity implements LinkClient.Listener {
             row.addView(num, Ui.lp(dp(28), LinearLayout.LayoutParams.WRAP_CONTENT));
 
             LinearLayout texts = Ui.column(this);
-            TextView raw = Ui.mono(this, TeraEngine.escapeVisible(rec.raw), 13.5f, Ui.TEXT, true);
+            TextView raw = Ui.mono(this, visibleCode(rec.raw), 13.5f, Ui.TEXT, true);
             raw.setSingleLine(true);
             raw.setEllipsize(TextUtils.TruncateAt.END);
             TextView sub = Ui.text(this, formatTime(rec.time, "dd/MM HH:mm:ss") + " · " + TeraEngine.formatLabel(rec.format), 11f, Ui.MUTED, false);
@@ -1017,7 +1025,7 @@ public class MainActivity extends Activity implements LinkClient.Listener {
         lockShown = true;
         lockPoints = frameToDisplayNormalized(framePts);
         String label = formatLabel(format);
-        String preview = code.replace('\n', ' ').replace('\r', ' ');
+        String preview = code.replace("\u001d", "").replace('\n', ' ').replace('\r', ' ');
         if (preview.length() > 26) preview = preview.substring(0, 26) + "…";
         if (previewState != null) {
             previewState.setText("✓ " + label + " agganciato" + (preview.isEmpty() ? "" : " · " + preview));
@@ -1141,7 +1149,7 @@ public class MainActivity extends Activity implements LinkClient.Listener {
         LastRead r = new LastRead();
         r.status = o.status;
         r.group = o.group == null ? "" : o.group;
-        r.raw = TeraEngine.escapeVisible(o.raw);
+        r.raw = visibleCode(o.raw);
         r.format = o.format == null ? "" : o.format;
         r.message = o.message == null ? "" : o.message;
         r.time = o.time;
@@ -2221,7 +2229,7 @@ public class MainActivity extends Activity implements LinkClient.Listener {
         box.setPadding(dp(20), dp(4), dp(20), dp(6));
 
         addSettingsSection(box, "Codice decodificato");
-        TextView rawTv = Ui.mono(this, rec.raw == null || rec.raw.isEmpty() ? "—" : TeraEngine.escapeVisible(rec.raw), 15f, Ui.TEXT, true);
+        TextView rawTv = Ui.mono(this, rec.raw == null || rec.raw.isEmpty() ? "-" : visibleCode(rec.raw), 15f, Ui.TEXT, true);
         rawTv.setTextIsSelectable(true);
         rawTv.setPadding(dp(10), dp(8), dp(10), dp(8));
         rawTv.setBackground(Ui.roundedStroke(Ui.PANEL_3, 0x00000000, dp(1), dp(9)));

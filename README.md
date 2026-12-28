@@ -237,8 +237,8 @@ impostazioni predefinite (memoria flash non modificata).
 2. **Opzioni EAN/UPC**: cifra di controllo/sistema, conversioni EAN-8→EAN-13, UPC-A→EAN-13,
    UPC-E→UPC-A (espansione standard), cifra di controllo UPC-E (default: 6 cifre centrali).
 3. **Sostituzione GS**: Off* → il carattere GS (`0x1D`) viene rimosso; On → resta nel flusso (`\x1D`).
-   **Nell'emulatore il default è On**, così il codice trasmesso è uguale a quello visualizzato (GS compresi);
-   `%%SpecCodeEE` riporta a Off.
+   **Nell'emulatore il default è Off** (come il manuale), così il carattere GS non viene mai trasmesso né
+   mostrato; `%%SpecCodeEF` lo riattiva.
 4. **Conversione tastiera**: Off*/Inverti/MAIUSCOLO/minuscolo sui caratteri del codice.
 5. **Nascondi primi/ultimi N** caratteri.
 6. **Codice ID** (se On): prefisso con il carattere della tabella "Codice carta ID" (pagg. 35–36):
@@ -268,13 +268,11 @@ Oltre ai barcode lineari l'app legge i codici 2D con ZXing:
   i formati lenti (PDF417, MaxiCode, GS1 DataBar, Aztec) sono tentati ogni 3 frame. Per il **Data Matrix
   inclinato** (ZXing da solo fatica oltre ~10°), se non viene rilevato, ogni 3 frame la luminanza viene
   raddrizzata di ±10°/±14°/±20°/±28° e si riprova la sola lettura Data Matrix.
-- Il contenuto GS1 viene trasmesso come testo senza parentesi (es. `01084392300310317281008102604080952`):
-  i codici GS1/UDI completi vengono **trasmessi normalizzati** con gli AI tra parentesi, in ordine
-  `(01)codice(10)lotto(17)scadenza(11)produzione` (+ eventuali altri AI): niente caratteri di controllo
-  GS, quindi il testo arriva leggibile e identico anche in un ambiente di testo libero (vedi §4.2.4).
-  Il GS iniziale che ZXing restituisce per il marcatore FNC1 dei codici GS1 **non** fa parte dei dati:
-  viene tolto subito. Per i codici non GS1 con GS interno vale `Sostituzione GS` (On di default
-  nell'emulatore, `%%SpecCodeEE` per tornare a Off). Con `Codice ID On` il codice è
+- Il codice viene trasmesso **com'è letto, nell'ordine originale**, senza normalizzazioni né riordino:
+  si applicano solo i settaggi ammessi dal manuale (vedi §4.2.4). Il GS iniziale che ZXing restituisce
+  per il marcatore FNC1 dei codici GS1 **non** fa parte dei dati e viene tolto subito; con
+  **Sostituzione GS Off** (default, come il manuale) viene rimosso anche il carattere GS (`0x1D`)
+  interno, mentre con `%%SpecCodeEF` (GS On) resta nel flusso. Con `Codice ID On` il codice è
   preceduto dall'ID della simbologia (`s` per QR, `w` per Data Matrix).
 - Copertura ZXing: QR, Data Matrix, Aztec, PDF417, MaxiCode (quest'ultimo configurable ma non
   decodificabile da ZXing Android); Micro QR, Micro PDF417, Han Xin non sono supportati da ZXing.
@@ -318,36 +316,33 @@ nel codice:
   **Codice** `08000246006851`, **Data di scadenza** `31/03/2030`, **Lotto** `250241` (data di produzione
   non presente).
 
-### 4.2.4 Normalizzazione dei codici trasmessi (ambiente di testo libero)
+### 4.2.4 Trasmissione: solo impostazioni del manuale (nessuna normalizzazione)
 
-Ogni codice **GS1/UDI completo** (Data Matrix GS1, QR GS1, HRI con parentesi) viene trasmesso al PC —
-in tempo reale HID/USB-COM, con i pulsanti «Invia al PC» e «Carica tutti i codici» — in forma
-normalizzata con gli AI tra parentesi, senza caratteri di controllo GS:
+Il codice trasmesso al PC — in tempo reale HID/USB-COM, con «Invia al PC» e «Carica tutti i codici» — è
+**quello letto, nell'ordine in cui è nel codice**, senza aggiunte, riordino di AI, parentesi o riformattazione
+di date. Si applicano solo i settaggi del manuale, così gli stessi codici a barre di configurazione si
+possono usare sulla pistola reale per ottenere lo stesso risultato:
 
-`(01)<GTIN>(10)<lotto>(17)<data scadenza>(11)<data produzione>` + eventuali altri AI `(AI)valore`
+- **Sostituzione GS Off** (`%%SpecCodeEE`, default come manuale): toglie il carattere `0x1D`; il GS
+  iniziale (FNC1) non viene mai trasmesso né mostrato;
+- **Terminatore Nessuno** (`%%SpecCode9F`, default dell'app, una tantum anche per chi aggiorna): in coda
+  non viene aggiunto nulla, niente Invio né `\n`, quindi il testo resta su un'unica riga;
+- **Data Matrix On** (`66B791`), **Codice ID Off** (`A8E7A0`), conversione Off (`%%SpecCodeA5`), nessun
+  prefisso/suffisso: tutto come da manuale.
 
-- ordine fisso: **01** (o 02) prima, poi **10** lotto, **17** scadenza, **11** produzione, quindi gli
-  altri AI eventualmente presenti (seriale 21, quantità 30/37, paese 422, …);
-- date in formato `GG/MM/AAAA` (come nel dettaglio MEMORIA); se la data di produzione è ricavata dal
-  prefisso del lotto (`260408-0952`), va in `(11)` e il lotto resta `0952`;
-- i codici **non GS1** (es. `ART-001`, URL) e i **comandi di configurazione** (`%%SpecCode…`) restano
-  invariati; un codice che inizia come GS1 ma ha dati residui non interpretabili non viene normalizzato;
-- il terminatore impostato viene aggiunto in coda; **nell'app il default è Nessuno** (`%%SpecCode9F`,
-  applicato anche una tantum a chi aggiorna), così ogni codice resta su **un'unica riga senza Invio
-  finale** e si può replicare lo stesso settaggio sulla pistola reale con il codice a barre del manuale
-  **`%%SpecCode9F` «Terminatore: Nessuno»**. Per tornare a LF & CR: `%%SpecCode9E`; CR: `%%SpecCode9C`;
-  LF: `%%SpecCode9D`; TAB: `%%SpecCodeA2`. Il default di fabbrica `%%SpecCode93` ripristina LF & CR
-  come nel manuale.
+Esempi (testo trasmesso = testo letto, senza GS e senza terminatore):
 
-Esempi verificati:
-
-| Codice letto | Testo trasmesso (senza terminatore) |
+| Codice letto | Testo trasmesso |
 |---|---|
-| `\x1D01008848380237031728100810260408-0952` | `(01)00884838023703(10)0952(17)08/10/2028(11)08/04/2026` |
-| `(01)08000246006851 (10)250241 (17)300331` | `(01)08000246006851(10)250241(17)31/03/2030` |
-| `010800024600685110250241<GS>17300331` | `(01)08000246006851(10)250241(17)31/03/2030` |
-| `010404950049779410402004286<GS>112401281729010137352402775023` | `(01)04049500497794(10)402004286(17)01/01/2029(11)28/01/2024(37)352402775023` |
+| `\x1D01008848380237031728100810260408-0952` | `01008848380237031728100810260408-0952` |
+| `(01)08000246006851 (10)250241 (17)300331` | `(01)08000246006851 (10)250241 (17)300331` |
+| `010800024600685110250241<GS>17300331` | `01080002460068511025024117300331` |
+| `010404950049779410402004286<GS>112401281729010137352402775023` | `010404950049779410402004286112401281729010137352402775023` |
 | `ART-001` | `ART-001` |
+
+Se si vuole tornare al terminatore di fabbrica: `%%SpecCode9E` LF & CR (aggiunge `\r\n`); CR:
+`%%SpecCode9C`; LF: `%%SpecCode9D`; TAB: `%%SpecCodeA2`. Il reset `%%SpecCode93` ripristina LF & CR
+come nel manuale (riscansionare poi `%%SpecCode9F` per restare senza a capo).
 
 ### 4.3 Set di caratteri di escape (Appendice 2, pagg. 56–62)
 
@@ -512,7 +507,7 @@ TeraD5100/
 │  │                        TCP loopback, named pipe, porta COM reale)
 │  ├─ build-exe.ps1, app.manifest, app.ico
 ├─ tests/
-│  ├─ EngineTest.java       test JVM del motore (247 asserzioni)
+│  ├─ EngineTest.java       test JVM del motore (248 asserzioni)
 │  ├─ Gs1ParserTest.java    test JVM interpretazione GS1/UDI (25 controlli)
 │  ├─ DecoderTest.java      test JVM BarcodeDecoder + SensitiveScanner + ZXing (30 controlli)
 │  ├─ receiver-test.mjs     test di integrazione del ricevitore (UDP, handshake, scan, batch, ping, COM virtuale)
@@ -540,21 +535,19 @@ node tools\serve-apk.mjs --port 8080
 
 ## 7. Test eseguiti
 
-- `tests/EngineTest.java`: **247 asserzioni** sul motore (catalogo, default di fabbrica, tempo reale,
+- `tests/EngineTest.java`: **248 asserzioni** sul motore (catalogo, default di fabbrica, tempo reale,
   memorizzazione, Carica tutti i codici **senza svuotare la memoria**, Cancella/Record totali, rimozione
   di un singolo record (✕), prefisso/suffisso
   con conferma/annullamento/timeout, caratteri nascosti, conversioni, terminatori, Codice ID, GS,
   EAN/UPC con tutte le opzioni, filtri simbologie, set di escape, timestamp, batteria, interfaccia
   2.4G/USB-COM, persistenza JSON).
-- `tests/Gs1ParserTest.java` (Gs1Parser, JVM): **41 controlli** — UDI della foto (prodotto, lotto,
+- `tests/Gs1ParserTest.java` (Gs1Parser, JVM): **34 controlli** — UDI della foto (prodotto, lotto,
   scadenza), **codice farmaceutico della foto** `01 00884838023703 17 281008 10 260408-0952` (GTIN,
   scadenza 08/10/2028, data di produzione 08/04/2026 ricavata dal prefisso del lotto, lotto 0952, anche
   senza GS iniziale e con AI 11 esplicito), lotto con prefisso non-data lasciato invariato, formato con
   parentesi, QR GS1 con GS, giorno 00 = fine mese (28/02/2029), data non valida, cifra di controllo GTIN
   errata, AI produzione/seriale/quantità/paese di origine, GS tra campi variabili, codici non GS1
-  (`ART-001`, URL), identificatore `]d2`, e **normalizzazione per testo libero** (`normalizeHri`:
-  ordine 01/10/17/11, date GG/MM/AAAA, altri AI in coda, non-normalizzazione di codici non GS1 o
-  incompleti).
+  (`ART-001`, URL), identificatore `]d2`.
 - `tests/DecoderTest.java` (BarcodeDecoder + SensitiveScanner + ZXing, JVM): **30 controlli** con codici
   2D generati al volo — Data Matrix GS1 (diritto e con frame ruotato), Data Matrix con separatore GS,
   Data Matrix disabilitato (ignorato), QR GS1 (diritto e ruotato), punti `ResultPoint` per il riquadro di
@@ -644,12 +637,10 @@ Dove il manuale non specifica il dettaglio, l'emulatore adotta la convenzione in
   `Record totali: N`, `Livello batteria: N%`, `Tera D5100 Ver.02.1.04` seguito dal terminatore corrente
   (il manuale dice solo "trasmette al PC …").
 - **Capacità memoria flash**: 4096 record (il manuale non indica il valore).
-- **Codice trasmesso normalizzato per il testo libero**: il GS iniziale (FNC1) restituito da ZXing sui
-  codici GS1 viene rimosso (non è un dato) e ogni codice GS1 completo viene trasmesso come testo HRI con
-  AI tra parentesi: `(01)codice(10)lotto(17)scadenza(11)produzione` (+ altri AI), date `GG/MM/AAAA`.
-  Niente caratteri di controllo: in HID e in USB-COM arriva lo stesso testo leggibile. La
-  **Sostituzione GS è comunque On di default** (una tantum anche per chi aggiorna) per i codici non
-  GS1 con GS interno; `%%SpecCodeEE` ripristina la rimozione dei GS.
+- **Nessuna normalizzazione nel testo trasmesso**: il codice arriva al PC come letto, nell'ordine
+  originale, con i soli settaggi del manuale; il GS iniziale (FNC1) non viene mai mostrato né trasmesso e
+  la **Sostituzione GS è Off di default** (come il manuale, una tantum anche per chi aggiorna), quindi
+  nessun `\x1D` nel flusso né nell'interfaccia. `%%SpecCodeEF` riattiva il GS se necessario.
 - **Terminatore Nessuno di default nell'app** (il manuale ha l'asterisco su LF & CR, `%%SpecCode9E`):
   scelta voluta per ricevere ogni codice su un'unica riga senza a capo, replicabile sulla pistola reale
   scansionando `%%SpecCode9F` «Terminatore: Nessuno». Gli altri codici del manuale restano validi:

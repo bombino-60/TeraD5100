@@ -88,10 +88,10 @@ public final class Settings {
         buzzer = "high";
         sleep = "30s";
         conversion = "off";
-        // Nell'emulatore la Sostituzione GS e' On di default (nel manuale l'asterisco e' su Off): cosi'
-        // il codice trasmesso al PC e' uguale a quello visualizzato, separatori GS (0x1D) compresi.
-        // Si torna alla rimozione dei GS con %%SpecCodeEE "Sostituzione GS: Off".
-        gs = true;
+        // Sostituzione GS Off (come il manuale): il carattere GS (0x1D) non viene trasmesso né mostrato.
+        // I codici GS1/UDI sono normalizzati con gli AI tra parentesi (01/10/17/11) prima di questo passo,
+        // quindi il lotto e le date restano completi; %%SpecCodeEF riattiva il mantenimento dei GS.
+        gs = false;
         codeId = false;
         mirrorQr = false;
         mirrorDm = false;

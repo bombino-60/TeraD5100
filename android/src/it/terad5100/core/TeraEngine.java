@@ -644,12 +644,10 @@ public final class TeraEngine {
     public String formatWire(String raw, String fmt, long timeMs) {
         String data = raw == null ? "" : raw;
         data = applySymbologyOptions(data, fmt);
-        // Codici GS1/UDI: trasmessi in forma normalizzata con AI tra parentesi, adatta anche a un
-        // ambiente di testo libero: (01)codice(10)lotto(17)scadenza(11)produzione. I codici non GS1
-        // restano invariati (con l'eventuale rimozione dei GS secondo l'impostazione).
-        String normalized = Gs1Parser.normalizeHri(data);
-        if (normalized != null) data = normalized;
-        else if (!settings.gs) data = data.replace("\u001d", "");
+        // Nessuna normalizzazione/riordino: il codice trasmesso e' quello letto, nell'ordine originale,
+        // con i soli settaggi ammessi dal manuale (Sostituzione GS Off toglie il carattere GS 0x1D,
+        // terminatore secondo l'impostazione, es. Nessuno per restare su un'unica riga senza Invio).
+        if (!settings.gs) data = data.replace("\u001d", "");
         data = applyConversion(data);
         if (settings.hideFirst > 0) data = data.length() > settings.hideFirst ? data.substring(settings.hideFirst) : "";
         if (settings.hideLast > 0) data = data.length() > settings.hideLast ? data.substring(0, data.length() - settings.hideLast) : "";
