@@ -8,6 +8,7 @@ Emulatore completo del lettore **Tera D5100 — 2D Lettore Barcode** basato sul 
 | **App Android** | `dist/TeraD5100.apk` | Il "lettore": schermata principale con il **mirino** (anteprima fotocamera per inquadrare) e il pulsante **GRILLETTO** che attiva la lettura sulla stessa fotocamera; elabora comandi/dati e torna al mirino in attesa del prossimo tocco. |
 | **Ricevitore USB virtuale** | `dist/TeraD5100-Ricevitore.exe` | Il "dongle ricevitore" sul PC: dialoga con l'app (TCP 51700 / UDP 51701), mostra a video **cosa è stato letto nella forma esatta inviata al PC** e digita i codici nella finestra attiva come una tastiera USB HID. |
 | **Catalogo comandi** | `commands/tera-d5100-commands.json` | Tutti i **217 codici di configurazione** del manuale (decodificati dai barcode Code 128 del PDF) con etichetta, gruppo, azione, campo e valore. |
+| **Comandi per la pistola** | `dist/TeraD5100-comandi-pistola.pdf` | PDF A4 (3 pagine) con i **codici a barre Code 128** da scansionare sulla pistola reale per ottenere lo stesso output dell'emulatore (anche su `http://<IP-del-PC>:8080/TeraD5100-comandi-pistola.pdf`). |
 | **Sorgenti** | `android/`, `windows/`, `tools/`, `tests/` | Java (app + core puro), C# 5 WinForms (ricevitore), script di build e test. |
 
 ### Screenshot
@@ -81,6 +82,10 @@ Ricevitore Windows (display, storico, registro, COM virtuale):
 Sul PC, dalla cartella del progetto: `node tools\serve-apk.mjs --port 8080` (oppure in background, resta attivo).
 Dal browser del telefono (stessa rete Wi-Fi del PC) apri **`http://<IP-del-PC>:8080/`** (qui: `http://192.168.1.39:8080/`),
 tocca **Scarica TeraD5100.apk**, apri il file e consenti l'installazione da origini sconosciute.
+Nella stessa pagina c'è **Comandi per la pistola (PDF)**: contiene i barcode Code 128 da scansionare sulla
+pistola reale (Predefinito di fabbrica, Data Matrix ON `66B791`, Sostituzione GS OFF `%%SpecCodeEE`,
+Terminatore LF & CR `%%SpecCode9E`, Codice ID OFF `A8E7A0`, Conversione OFF `%%SpecCodeA5`, Tempo reale
+`%%SpecCode10`, 2.4G `%%SpecCodeA8`, Layout US `%%SpecCode40`). File locale: `dist/TeraD5100-comandi-pistola.pdf`.
 La pagina mostra anche gli indirizzi alternativi del PC e le istruzioni. Se il Windows Firewall chiede l'accesso
 per `node.exe` o per `TeraD5100-Ricevitore.exe`, consentire sulle reti private.
 

@@ -21,6 +21,8 @@ function argValue(name, def) {
 const PORT = parseInt(argValue('--port', '8080'), 10);
 const APK = path.resolve(argValue('--apk', path.join(root, 'dist', 'TeraD5100.apk')));
 const APK_NAME = 'TeraD5100.apk';
+const PDF = path.join(root, 'dist', 'TeraD5100-comandi-pistola.pdf');
+const PDF_NAME = 'TeraD5100-comandi-pistola.pdf';
 
 function localAddresses() {
   const list = [];
@@ -43,6 +45,8 @@ function page(req) {
   const base = 'http://' + host;
   let stat = null;
   try { stat = fs.statSync(APK); } catch { /* apk mancante */ }
+  let pdfStat = null;
+  try { pdfStat = fs.statSync(PDF); } catch { /* pdf mancante */ }
   const sizeKb = stat ? Math.round(stat.size / 1024) : 0;
   const date = stat ? stat.mtime.toLocaleString('it-IT') : '—';
   const otherAddresses = addrs.filter((a) => !wifi || a.address !== wifi.address)
@@ -79,6 +83,11 @@ function page(req) {
     <a class="btn" href="/${APK_NAME}" download="${APK_NAME}">⬇ Scarica ${APK_NAME}</a>
     <div class="meta">${sizeKb} KB · aggiornato ${esc(date)} · package <code>it.terad5100</code> · Android 7.0+</div>
     <div class="meta" style="margin-top:8px">${stat ? '<span class="ok">APK disponibile</span>' : '<span style="color:#f87171">APK non trovato sul server</span>'}</div>
+  </div>
+
+  <div class="card">
+    <a class="btn" style="background:#2f4a78" href="/${PDF_NAME}" download="${PDF_NAME}">📄 Comandi per la pistola (PDF)</a>
+    <div class="meta">Codici a barre da scansionare con la pistola reale per ottenere lo stesso output dell'emulatore${pdfStat ? ' · ' + Math.round(pdfStat.size / 1024) + ' KB' : ''}</div>
   </div>
 
   <div class="card">
@@ -144,6 +153,24 @@ const server = http.createServer((req, res) => {
       stream.on('error', () => { try { res.destroy(); } catch { /* ignore */ } });
       stream.pipe(res);
     }
+    console.log(t, ip, req.method, url, 200, stat.size + ' byte');
+    return;
+  }
+  if (url === '/' + PDF_NAME) {
+    let stat;
+    try { stat = fs.statSync(PDF); } catch {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('PDF non trovato');
+      return;
+    }
+    res.writeHead(200, {
+      'Content-Type': 'application/pdf',
+      'Content-Length': stat.size,
+      'Content-Disposition': `attachment; filename="${PDF_NAME}"`,
+      'Cache-Control': 'no-store',
+    });
+    if (req.method === 'HEAD') res.end();
+    else fs.createReadStream(PDF).pipe(res);
     console.log(t, ip, req.method, url, 200, stat.size + ' byte');
     return;
   }
