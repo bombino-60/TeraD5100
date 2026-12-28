@@ -328,6 +328,14 @@ public class MainActivity extends Activity implements LinkClient.Listener {
             prefs.edit().putBoolean("gsDefaultOn", true).apply();
             saveEngine();
         }
+        // Una tantum: terminatore "Nessuno" (codice manuale %%SpecCode9F) di default nell'app, cosi' il
+        // codice arriva al PC su un'unica riga senza Invio finale. Si cambia con i codici del manuale
+        // (%%SpecCode9F Nessuno, 9E LF&CR, 9C CR, 9D LF, A2 TAB).
+        if (!prefs.getBoolean("terminatorNoneDefault", false)) {
+            engine.settings.terminator = "none";
+            prefs.edit().putBoolean("terminatorNoneDefault", true).apply();
+            saveEngine();
+        }
         try {
             String l = prefs.getString("last", "");
             if (!l.isEmpty()) last = LastRead.fromMap(MiniJson.parseObject(l));

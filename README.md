@@ -247,7 +247,8 @@ impostazioni predefinite (memoria flash non modificata).
 7. **Timestamp** (se impostato): `yyyy-MM-dd HH:mm:ss` prima o dopo il codice (con uno spazio).
 8. **Prefisso + codice + suffisso** personalizzati (i caratteri di controllo 1–31 sono emessi secondo il
    **set di escape** scelto, vedi 4.3).
-9. **Terminatore** (LF, CR, TAB, LF & CR* → `\r\n`, Nessuno).
+9. **Terminatore** (LF, CR, TAB, LF & CR* → `\r\n`, Nessuno). Nell'app il default è **Nessuno**
+   (`%%SpecCode9F`) per avere una riga unica senza a capo.
 
 La **forma esatta** risultante (es. `jABC-123\r\n`) è quella mostrata nell'app e nell'exe, con escape
 visibile (`\r`, `\n`, `\t`, `\b`, `\f`, `\xNN`) e in esadecimale.
@@ -331,7 +332,12 @@ normalizzata con gli AI tra parentesi, senza caratteri di controllo GS:
   prefisso del lotto (`260408-0952`), va in `(11)` e il lotto resta `0952`;
 - i codici **non GS1** (es. `ART-001`, URL) e i **comandi di configurazione** (`%%SpecCode…`) restano
   invariati; un codice che inizia come GS1 ma ha dati residui non interpretabili non viene normalizzato;
-- il terminatore impostato (`\r\n` di default) viene aggiunto in coda.
+- il terminatore impostato viene aggiunto in coda; **nell'app il default è Nessuno** (`%%SpecCode9F`,
+  applicato anche una tantum a chi aggiorna), così ogni codice resta su **un'unica riga senza Invio
+  finale** e si può replicare lo stesso settaggio sulla pistola reale con il codice a barre del manuale
+  **`%%SpecCode9F` «Terminatore: Nessuno»**. Per tornare a LF & CR: `%%SpecCode9E`; CR: `%%SpecCode9C`;
+  LF: `%%SpecCode9D`; TAB: `%%SpecCodeA2`. Il default di fabbrica `%%SpecCode93` ripristina LF & CR
+  come nel manuale.
 
 Esempi verificati:
 
@@ -644,6 +650,10 @@ Dove il manuale non specifica il dettaglio, l'emulatore adotta la convenzione in
   Niente caratteri di controllo: in HID e in USB-COM arriva lo stesso testo leggibile. La
   **Sostituzione GS è comunque On di default** (una tantum anche per chi aggiorna) per i codici non
   GS1 con GS interno; `%%SpecCodeEE` ripristina la rimozione dei GS.
+- **Terminatore Nessuno di default nell'app** (il manuale ha l'asterisco su LF & CR, `%%SpecCode9E`):
+  scelta voluta per ricevere ogni codice su un'unica riga senza a capo, replicabile sulla pistola reale
+  scansionando `%%SpecCode9F` «Terminatore: Nessuno». Gli altri codici del manuale restano validi:
+  `%%SpecCode9E` LF & CR, `%%SpecCode9C` CR, `%%SpecCode9D` LF, `%%SpecCodeA2` TAB.
 - **Data Matrix attivo di default** nell'emulatore (il manuale ha l'asterisco su Off, `66B790`):
   scelta voluta per leggere subito i codici UDI / GS1 Data Matrix dei dispositivi medici; `66B790`
   lo disattiva e `%%SpecCode93` lo lascia attivo.
