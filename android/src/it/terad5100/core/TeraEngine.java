@@ -651,8 +651,6 @@ public final class TeraEngine {
         // con i soli settaggi ammessi dal manuale (Sostituzione GS Off toglie il carattere GS 0x1D,
         // terminatore secondo l'impostazione, es. Nessuno per restare su un'unica riga senza Invio).
         if (!settings.gs) data = data.replace("\u001d", "");
-        // Parentesi: eliminate (sostituite con nulla, non con uno spazio)
-        data = data.replace("(", "").replace(")", "");
         data = applyConversion(data);
         if (settings.hideFirst > 0) data = data.length() > settings.hideFirst ? data.substring(settings.hideFirst) : "";
         if (settings.hideLast > 0) data = data.length() > settings.hideLast ? data.substring(0, data.length() - settings.hideLast) : "";

@@ -302,14 +302,15 @@ nel codice:
 | **Data di produzione** | AI `(11)`; se `(11)` manca e il lotto inizia con una data `YYMMDD` seguita da un separatore (es. lotto `260408-0952`), la data viene ricavata da quel prefisso (`08/04/2026`) |
 | **Data di scadenza** | AI `(17)` (use by), es. `281008` → `08/10/2028` |
 | **Lotto** | AI `(10)`; se il prefisso è la data di produzione viene tolto (es. `260408-0952` → lotto `0952`) |
+| **Quantità** (modificabile) | AI `(37)` se presente (es. `35`), altrimenti default `1`: premendo **Salva** viene sostituito il valore dell'AI 37 esistente oppure aggiunto `37<quantità>` in coda (con GS prima di 37 se l'ultimo campo è variabile). Il record in MEMORIA e tutte le trasmissioni successive usano il codice aggiornato; in MEMORIA compare `· Qtà N`. Solo per codici GS1. |
 
 - Le date GS1 `YYMMDD` sono mostrate come `GG/MM/AAAA` (anno 20YY; giorno `00` = ultimo giorno del
   mese). Se il codice non contiene nessuno di questi quattro valori il dialogo lo dice.
 - Supporta il formato **GS1 concatenato** (con separatore GS `0x1D`, anche iniziale/FNC1, e identificatore
   `]d2`/`]Q3`) e il formato **HRI con parentesi** `(01)…(10)…(17)…`.
-- Gli altri AI eventualmente presenti (seriale, quantità, paese di origine, prefissi, note sulla cifra
-  di controllo, ecc.) vengono riconosciuti internamente da `core/Gs1Parser.java` ma **non** sono
-  mostrati nel dettaglio.
+- Gli altri AI eventualmente presenti (seriale, paese di origine, prefissi, note sulla cifra di
+  controllo, ecc.) vengono riconosciuti internamente da `core/Gs1Parser.java` ma **non** sono mostrati
+  nel dettaglio; fa eccezione la **Quantità (AI 37)**, mostrata e modificabile.
 - Esempio (codice della foto): `\x1D 01 00884838023703 17 281008 10 260408-0952` →
   **Codice** `00884838023703`, **Data di produzione** `08/04/2026`, **Data di scadenza** `08/10/2028`,
   **Lotto** `0952`.
@@ -326,11 +327,11 @@ possono usare sulla pistola reale per ottenere lo stesso risultato:
 
 - **Sostituzione GS Off** (`%%SpecCodeEE`, default come manuale): toglie il carattere `0x1D`; il GS
   iniziale (FNC1) non viene mai trasmesso né mostrato;
-- **Parentesi eliminate**: i caratteri `(` e `)` presenti nel contenuto del codice vengono sostituiti
-  con **nulla** (non con uno spazio), sia nel testo trasmesso sia in quello mostrato in MEMORIA/dettaglio
-  (es. `(01)08000246006851(10)250241(17)300331` → `01080002460068511025024117300331`). Il Tera D5100
-  reale non ha un codice di programmazione per sostituire caratteri interni (solo prefisso/suffisso,
-  caratteri nascosti ai bordi e sostituzione GS): questa pulizia è dell'emulatore;
+- **Nessuna rimozione di parentesi**: il Tera D5100 non ha codici di programmazione per eliminare
+  caratteri interni (solo prefisso/suffisso, caratteri nascosti ai primi/ultimi posti e sostituzione GS),
+  quindi l'app usa gli stessi settaggi del manuale e **non** modifica le parentesi. Le parentesi
+  compaiono nel testo solo se sono nel contenuto del codice (es. testo HRI incollato in «Simula
+  lettura»); i veri codici GS1 (cifre + separatori GS) non ne contengono e con GS Off escono come cifre;
 - **Terminatore LF & CR** (`%%SpecCode9E`, default del manuale e dell'app, una tantum anche per chi
   aggiorna): alla fine di ogni codice letto aggiunge `\r\n` (Invio), così **ogni riga letta va a capo**;
   eventuali CR/LF interni al contenuto vengono rimossi, quindi **nessun a capo intermedio**. Per non avere
@@ -344,7 +345,7 @@ Esempi (testo trasmesso = testo letto, senza GS; in coda LF & CR salvo impostazi
 | Codice letto | Testo trasmesso |
 |---|---|
 | `\x1D01008848380237031728100810260408-0952` | `01008848380237031728100810260408-0952` |
-| `(01)08000246006851 (10)250241 (17)300331` | `01080002460068511025024117300331` |
+| `(01)08000246006851 (10)250241 (17)300331` | `(01)08000246006851 (10)250241 (17)300331` |
 | `010800024600685110250241<GS>17300331` | `01080002460068511025024117300331` |
 | `010404950049779410402004286<GS>112401281729010137352402775023` | `010404950049779410402004286112401281729010137352402775023` |
 | `ART-001` | `ART-001` |
@@ -553,13 +554,15 @@ node tools\serve-apk.mjs --port 8080
   con conferma/annullamento/timeout, caratteri nascosti, conversioni, terminatori, Codice ID, GS,
   EAN/UPC con tutte le opzioni, filtri simbologie, set di escape, timestamp, batteria, interfaccia
   2.4G/USB-COM, persistenza JSON).
-- `tests/Gs1ParserTest.java` (Gs1Parser, JVM): **34 controlli** — UDI della foto (prodotto, lotto,
+- `tests/Gs1ParserTest.java` (Gs1Parser, JVM): **44 controlli** — UDI della foto (prodotto, lotto,
   scadenza), **codice farmaceutico della foto** `01 00884838023703 17 281008 10 260408-0952` (GTIN,
   scadenza 08/10/2028, data di produzione 08/04/2026 ricavata dal prefisso del lotto, lotto 0952, anche
   senza GS iniziale e con AI 11 esplicito), lotto con prefisso non-data lasciato invariato, formato con
   parentesi, QR GS1 con GS, giorno 00 = fine mese (28/02/2029), data non valida, cifra di controllo GTIN
   errata, AI produzione/seriale/quantità/paese di origine, GS tra campi variabili, codici non GS1
-  (`ART-001`, URL), identificatore `]d2`.
+  (`ART-001`, URL), identificatore `]d2`, **quantità AI 37**: lettura (35), sostituzione (35→2),
+  aggiunta in coda a HRI `(37)1`, dopo campo fisso (`374`) e dopo campo variabile (`GS+371`), codice
+  non GS1 invariato.
 - `tests/DecoderTest.java` (BarcodeDecoder + SensitiveScanner + ZXing, JVM): **30 controlli** con codici
   2D generati al volo — Data Matrix GS1 (diritto e con frame ruotato), Data Matrix con separatore GS,
   Data Matrix disabilitato (ignorato), QR GS1 (diritto e ruotato), punti `ResultPoint` per il riquadro di

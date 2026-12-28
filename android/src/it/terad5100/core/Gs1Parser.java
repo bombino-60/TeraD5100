@@ -60,6 +60,8 @@ public final class Gs1Parser {
         public boolean complete = false;
         /** true se il codice era nel formato HRI con parentesi (es. (01)...(10)...) */
         public boolean parenthesized = false;
+        /** Quantità AI 37 se presente (solo cifre), altrimenti stringa vuota */
+        public String quantity = "";
     }
 
     private Gs1Parser() {
@@ -108,6 +110,7 @@ public final class Gs1Parser {
             if (r.lot.isEmpty() && "10".equals(f.ai)) r.lot = f.value;
             if (r.productionDate.isEmpty() && "11".equals(f.ai) && isDisplayDate(f.display)) r.productionDate = f.display;
             if (r.expiryDate.isEmpty() && "17".equals(f.ai) && isDisplayDate(f.display)) r.expiryDate = f.display;
+            if (r.quantity.isEmpty() && "37".equals(f.ai) && f.value != null && f.value.matches("\\d{1,8}")) r.quantity = f.value;
         }
         if (r.productionDate.isEmpty() && !r.lot.isEmpty()) {
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(\\d{6})[-/._ ]+(.+)$").matcher(r.lot);
@@ -124,6 +127,79 @@ public final class Gs1Parser {
 
     private static boolean isDisplayDate(String s) {
         return s != null && s.matches("\\d{2}/\\d{2}/\\d{4}");
+    }
+
+    /** Quantità (AI 37) presente nel codice, solo cifre; stringa vuota se assente. */
+    public static String quantity(String code) {
+        Result r = parse(code);
+        return r.quantity == null ? "" : r.quantity;
+    }
+
+    /**
+     * Imposta la quantità (AI 37) nel codice: se l'AI 37 è già presente ne sostituisce il valore,
+     * altrimenti lo aggiunge in coda (con separatore GS prima di 37 se l'ultimo campo esistente è a
+     * lunghezza variabile, per non fonderlo con quel campo). Mantiene il formato del codice (HRI con
+     * parentesi oppure concatenato con GS). Se il codice non è GS1 lo restituisce invariato.
+     */
+    public static String setQuantity(String code, int qty) {
+        if (code == null) return null;
+        if (qty < 1) qty = 1;
+        if (qty > 999999) qty = 999999;
+        String q = String.valueOf(qty);
+        String s = code.replaceAll("[\\r\\n]+$", "");
+        Result r = parse(s);
+        if (!r.gs1 || r.fields.isEmpty()) return code;
+        if (s.indexOf('(') >= 0 && s.indexOf(')') > s.indexOf('(')) {
+            int pos = 0;
+            int n = s.length();
+            while (pos < n && s.charAt(pos) == '(') {
+                int close = s.indexOf(')', pos);
+                if (close < 0) break;
+                String ai = s.substring(pos + 1, close).trim();
+                int next = s.indexOf('(', close + 1);
+                int end = next < 0 ? n : next;
+                if ("37".equals(ai)) {
+                    return s.substring(0, close + 1) + q + s.substring(end);
+                }
+                pos = end;
+            }
+            return s + "(37)" + q;
+        }
+        int len = s.length();
+        int pos = 0;
+        boolean lastVariable = false;
+        boolean any = false;
+        while (pos < len) {
+            if (s.charAt(pos) == '\u001d') {
+                pos++;
+                continue;
+            }
+            String ai = matchAi(s, pos);
+            if (ai == null) break;
+            int start = pos + ai.length();
+            int fixed = fixedLength(ai);
+            int end;
+            boolean variable;
+            if (fixed > 0) {
+                if (start + fixed > len) break;
+                end = start + fixed;
+                pos = end;
+                if (pos < len && s.charAt(pos) == '\u001d') pos++;
+                variable = false;
+            } else {
+                int gs = s.indexOf('\u001d', start);
+                end = gs < 0 ? len : gs;
+                pos = gs < 0 ? len : gs + 1;
+                variable = true;
+            }
+            any = true;
+            lastVariable = variable;
+            if ("37".equals(ai)) {
+                return s.substring(0, start) + q + s.substring(end);
+            }
+        }
+        if (!any) return code;
+        return s + (lastVariable ? "\u001d" : "") + "37" + q;
     }
 
     /* ==================== formati ==================== */

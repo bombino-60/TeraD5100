@@ -111,7 +111,31 @@ public final class Gs1ParserTest {
         Gs1Parser.Result ph4 = Gs1Parser.parse("(01)00884838023703(17)281008(10)261399-0952");
         check("lotto con prefisso non-data: resta invariato", "261399-0952".equals(ph4.lot) && ph4.productionDate.isEmpty(), ph4.lot);
 
-        // 15) modulo 10
+        // 15) quantità (AI 37): lettura, sostituzione, aggiunta
+        String qrQtyRaw = "010404950049779410402004286\u001d11240128172901013735\u001d2402775023";
+        Gs1Parser.Result qrQty = Gs1Parser.parse(qrQtyRaw);
+        check("AI 37 quantità presente = 35", "35".equals(qrQty.quantity), qrQty.quantity);
+        check("quantity() = 35", "35".equals(Gs1Parser.quantity(qrQtyRaw)), "");
+        String qRep = Gs1Parser.setQuantity(qrQtyRaw, 2);
+        check("setQuantity sostituisce AI 37 (35 -> 2)",
+                qRep.equals("010404950049779410402004286\u001d1124012817290101372\u001d2402775023"), qRep);
+        check("dopo sostituzione: quantità 2, lotto/data invariati",
+                "2".equals(Gs1Parser.quantity(qRep)) && qRep.contains("\u001d1124012817290101372\u001d240"), qRep);
+        String qAddHri = Gs1Parser.setQuantity("(01)08000246006851(10)250241(17)300331", 1);
+        check("setQuantity aggiunge (37)1 in coda a HRI",
+                "(01)08000246006851(10)250241(17)300331(37)1".equals(qAddHri) && "1".equals(Gs1Parser.quantity(qAddHri)), qAddHri);
+        String qAddFixed = Gs1Parser.setQuantity("010800024600685110250241\u001d17300331", 4);
+        check("setQuantity aggiunge 374 dopo campo a lunghezza fissa",
+                "010800024600685110250241\u001d17300331374".equals(qAddFixed), qAddFixed);
+        check("quantità dopo aggiunta = 4", "4".equals(Gs1Parser.quantity(qAddFixed)), qAddFixed);
+        String qAddVar = Gs1Parser.setQuantity("010800024600685110250241", 1);
+        check("setQuantity aggiunge GS+371 dopo campo variabile",
+                "010800024600685110250241\u001d371".equals(qAddVar), qAddVar);
+        check("quantità dopo aggiunta a campo variabile = 1, lotto intatto",
+                "1".equals(Gs1Parser.quantity(qAddVar)) && "250241".equals(Gs1Parser.parse(qAddVar).lot), qAddVar);
+        check("setQuantity su codice non GS1: invariato", "ART-001".equals(Gs1Parser.setQuantity("ART-001", 3)), "");
+
+        // 16) modulo 10
         check("mod10 GTIN 0800024600685 -> 1", Gs1Parser.mod10CheckDigit("0800024600685") == 1, "");
         check("mod10 GTIN 0404950049779 -> 4", Gs1Parser.mod10CheckDigit("0404950049779") == 4, "");
 

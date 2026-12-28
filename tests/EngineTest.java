@@ -360,8 +360,8 @@ public final class EngineTest {
         TeraEngine eNl = new TeraEngine();
         Outcome nl = scan(eNl, "(01)08000246006851\n(10)250241\r\n(17)300331", "MANUAL");
         eq("a capo intermedi nel codice rimossi", "(01)08000246006851(10)250241(17)300331", nl.raw);
-        eq("parentesi eliminate (nulla, non spazio) e codice va a capo alla fine (LF & CR)",
-                "01080002460068511025024117300331\r\n", nl.wire);
+        eq("parentesi non rimosse (come la pistola); codice va a capo alla fine (LF & CR)",
+                "(01)08000246006851(10)250241(17)300331\r\n", nl.wire);
     }
 
     private static void testEanUpc() {

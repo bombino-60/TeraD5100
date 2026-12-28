@@ -219,10 +219,10 @@ public class MainActivity extends Activity implements LinkClient.Listener {
     private EditText connHostEdit, connPortEdit;
     private LinearLayout connFoundBox;
 
-    /** Codice da mostrare nell'interfaccia: senza GS (0x1D) né parentesi, con gli altri controlli in escape visibile. */
+    /** Codice da mostrare nell'interfaccia: senza GS (0x1D), con gli altri controlli in escape visibile. */
     private static String visibleCode(String raw) {
         if (raw == null) return "";
-        return TeraEngine.escapeVisible(raw.replace("\u001d", "").replace("(", "").replace(")", ""));
+        return TeraEngine.escapeVisible(raw.replace("\u001d", ""));
     }
 
     private int dp(float v) {
@@ -743,7 +743,8 @@ public class MainActivity extends Activity implements LinkClient.Listener {
             TextView raw = Ui.mono(this, visibleCode(rec.raw), 13.5f, Ui.TEXT, true);
             raw.setSingleLine(true);
             raw.setEllipsize(TextUtils.TruncateAt.END);
-            TextView sub = Ui.text(this, formatTime(rec.time, "dd/MM HH:mm:ss") + " · " + TeraEngine.formatLabel(rec.format), 11f, Ui.MUTED, false);
+            TextView sub = Ui.text(this, formatTime(rec.time, "dd/MM HH:mm:ss") + " · " + TeraEngine.formatLabel(rec.format)
+                    + quantitySuffix(rec.raw), 11f, Ui.MUTED, false);
             texts.addView(raw);
             texts.addView(sub);
             row.addView(texts, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -1025,7 +1026,7 @@ public class MainActivity extends Activity implements LinkClient.Listener {
         lockShown = true;
         lockPoints = frameToDisplayNormalized(framePts);
         String label = formatLabel(format);
-        String preview = code.replace("\u001d", "").replace("(", "").replace(")", "").replace('\n', ' ').replace('\r', ' ');
+        String preview = code.replace("\u001d", "").replace('\n', ' ').replace('\r', ' ');
         if (preview.length() > 26) preview = preview.substring(0, 26) + "…";
         if (previewState != null) {
             previewState.setText("✓ " + label + " agganciato" + (preview.isEmpty() ? "" : " · " + preview));
@@ -2256,13 +2257,62 @@ public class MainActivity extends Activity implements LinkClient.Listener {
             box.addView(none, wrapWithTop(dp(4)));
         }
 
+        // Quantità (AI 37): default 1, oppure il valore presente nel codice, modificabile.
+        final EditText qtyEdit;
+        if (parsed.gs1 && !parsed.fields.isEmpty()) {
+            qtyEdit = new EditText(this);
+            qtyEdit.setInputType(InputType.TYPE_CLASS_NUMBER);
+            qtyEdit.setSingleLine(true);
+            qtyEdit.setText(parsed.quantity.isEmpty() ? "1" : parsed.quantity);
+            qtyEdit.setTextColor(Ui.TEXT);
+            qtyEdit.setBackground(Ui.roundedStroke(Ui.PANEL_3, Ui.STROKE, dp(1), dp(9)));
+            qtyEdit.setPadding(dp(10), dp(7), dp(10), dp(7));
+            qtyEdit.setGravity(Gravity.END);
+            qtyEdit.setTextSize(15f);
+            qtyEdit.setContentDescription("Quantità");
+            LinearLayout qrow = Ui.row(this);
+            qrow.setGravity(Gravity.CENTER_VERTICAL);
+            qrow.setPadding(0, dp(10), 0, dp(2));
+            qrow.addView(Ui.text(this, "Quantità", 13f, Ui.MUTED, false), Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            qrow.addView(qtyEdit, Ui.lp(dp(110), LinearLayout.LayoutParams.WRAP_CONTENT));
+            box.addView(qrow);
+            TextView qhint = Ui.text(this, "AI 37 · default 1: sostituita se già presente nel codice, altrimenti aggiunta in coda; usata per l'invio al PC e per «Invia al PC»", 11f, Ui.DIM, false);
+            box.addView(qhint);
+        } else {
+            qtyEdit = null;
+        }
+
         ScrollView sv = new ScrollView(this);
         sv.addView(box);
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        AlertDialog.Builder builder = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                 .setTitle(String.format(Locale.ITALY, "Dettaglio codice · MEMORIA %02d", displayNo))
                 .setView(sv)
-                .setPositiveButton("Chiudi", null)
-                .show();
+                .setNegativeButton("Chiudi", null);
+        if (qtyEdit != null) {
+            builder.setPositiveButton("Salva", (d, which) -> {
+                int q = 1;
+                try {
+                    q = Integer.parseInt(qtyEdit.getText().toString().trim());
+                } catch (Exception ignored) {
+                }
+                if (q < 1) q = 1;
+                if (q > 999999) q = 999999;
+                String updated = Gs1Parser.setQuantity(rec.raw, q);
+                if (updated != null && !updated.equals(rec.raw)) {
+                    rec.raw = updated;
+                    saveEngine();
+                    refreshMemoryCard();
+                    feedback.vibrate(15);
+                }
+            });
+        }
+        builder.show();
+    }
+
+    /** Suffisso " · Qtà N" per le righe di MEMORIA quando il codice contiene l'AI 37. */
+    private static String quantitySuffix(String raw) {
+        String q = Gs1Parser.quantity(raw);
+        return q.isEmpty() ? "" : " · Qtà " + q;
     }
 
     /** Riga etichetta/valore del dettaglio MEMORIA; restituisce 1 se il valore era presente, 0 se no. */
