@@ -1,0 +1,11 @@
+build/
+android/build/
+android/keystore/
+*.jks
+*.keystore
+*.obj
+*.pdb
+*.log
+.idea/
+*.iml
+local.properties
