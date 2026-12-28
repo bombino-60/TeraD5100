@@ -159,8 +159,11 @@ Disposizione (dall'alto in basso), pensata per inquadrare prima e leggere al toc
   ~0,65 s la sezione restituisce il codice al mirino, che lo elabora come sempre (comandi, memoria,
   invio al PC, cronologia). ✕ in alto a sinistra annulla e torna al mirino.
 - **MEMORIA**: elenco dei codici in **memoria** (modalità memorizzazione, `%%SpecCode11`), con contatore
-  `n / 4096`. **L'ultimo codice letto è in cima** (ordine dal più recente). Ogni voce mostra numero,
-  codice, data/ora e formato, con la **✕** per rimuoverlo singolarmente. **Toccando una riga** si apre il
+  `n / 4096`. **L'ultimo codice letto è in cima** (ordine dal più recente). A sinistra di ogni riga c'è
+  la **quantità di articoli** (AI 37 se presente nel codice, altrimenti **1**), così si sa quanti
+  articoli si inviano; toccando la riga si apre il dettaglio dove la quantità si può cambiare
+  (sostituita se l'AI 37 c'è, aggiunta se manca). Poi codice, data/ora e formato, con la **✕** per
+  rimuoverlo singolarmente. **Toccando una riga** si apre il
   «Dettaglio codice» con il codice decodificato e, dove presenti, **codice (GTIN), data di produzione,
   data di scadenza e lotto**: nient'altro (vedi §4.2.3). Vuota: «Nessun
   codice in memoria.». `Carica tutti i codici` (`%%SpecCode16`) invia i
@@ -302,7 +305,7 @@ nel codice:
 | **Data di produzione** | AI `(11)`; se `(11)` manca e il lotto inizia con una data `YYMMDD` seguita da un separatore (es. lotto `260408-0952`), la data viene ricavata da quel prefisso (`08/04/2026`) |
 | **Data di scadenza** | AI `(17)` (use by), es. `281008` → `08/10/2028` |
 | **Lotto** | AI `(10)`; se il prefisso è la data di produzione viene tolto (es. `260408-0952` → lotto `0952`) |
-| **Quantità** (modificabile) | AI `(37)` se presente (es. `35`), altrimenti default `1`: premendo **Salva** viene sostituito il valore dell'AI 37 esistente oppure aggiunto `37<quantità>` in coda (con GS prima di 37 se l'ultimo campo è variabile). Il record in MEMORIA e tutte le trasmissioni successive usano il codice aggiornato; in MEMORIA compare `· Qtà N`. Solo per codici GS1. |
+| **Quantità** (modificabile) | AI `(37)` se presente (es. `35`), altrimenti default `1`: premendo **Salva** viene sostituito il valore dell'AI 37 esistente oppure aggiunto `37<quantità>` in coda (con GS prima di 37 se l'ultimo campo è variabile). Il record in MEMORIA e tutte le trasmissioni successive usano il codice aggiornato; in MEMORIA la quantità compare come numero a sinistra della riga (al posto del vecchio progressivo). Solo per codici GS1. |
 
 - Le date GS1 `YYMMDD` sono mostrate come `GG/MM/AAAA` (anno 20YY; giorno `00` = ultimo giorno del
   mese). Se il codice non contiene nessuno di questi quattro valori il dialogo lo dice.

@@ -735,20 +735,25 @@ public class MainActivity extends Activity implements LinkClient.Listener {
             row.setFocusable(true);
             row.setOnClickListener(v -> showMemoryRecordDialog(index));
 
-            final int displayNo = pos + 1;
-            TextView num = Ui.mono(this, String.format(Locale.ITALY, "%02d", displayNo), 11.5f, Ui.DIM, false);
-            row.addView(num, Ui.lp(dp(28), LinearLayout.LayoutParams.WRAP_CONTENT));
+            // Il numero a sinistra della riga e' la quantita' di articoli (AI 37, default 1):
+            // toccando la riga si apre il dettaglio dove la quantita' si puo' cambiare.
+            String qtyCode = Gs1Parser.quantity(rec.raw);
+            String qtyText = qtyCode.isEmpty() ? "1" : qtyCode;
+            TextView qtyView = Ui.mono(this, qtyText, 13.5f, Ui.ORANGE, true);
+            qtyView.setGravity(Gravity.CENTER);
+            qtyView.setContentDescription("Quantità " + qtyText + " articoli");
+            row.addView(qtyView, Ui.lp(dp(36), LinearLayout.LayoutParams.WRAP_CONTENT));
 
             LinearLayout texts = Ui.column(this);
             TextView raw = Ui.mono(this, visibleCode(rec.raw), 13.5f, Ui.TEXT, true);
             raw.setSingleLine(true);
             raw.setEllipsize(TextUtils.TruncateAt.END);
-            TextView sub = Ui.text(this, formatTime(rec.time, "dd/MM HH:mm:ss") + " · " + TeraEngine.formatLabel(rec.format)
-                    + quantitySuffix(rec.raw), 11f, Ui.MUTED, false);
+            TextView sub = Ui.text(this, formatTime(rec.time, "dd/MM HH:mm:ss") + " · " + TeraEngine.formatLabel(rec.format), 11f, Ui.MUTED, false);
             texts.addView(raw);
             texts.addView(sub);
             row.addView(texts, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
+            final int displayNo = pos + 1;
             TextView remove = Ui.text(this, "✕", 17f, Ui.RED, true);
             remove.setGravity(Gravity.CENTER);
             remove.setPadding(dp(14), dp(6), dp(14), dp(6));
@@ -2307,12 +2312,6 @@ public class MainActivity extends Activity implements LinkClient.Listener {
             });
         }
         builder.show();
-    }
-
-    /** Suffisso " · Qtà N" per le righe di MEMORIA quando il codice contiene l'AI 37. */
-    private static String quantitySuffix(String raw) {
-        String q = Gs1Parser.quantity(raw);
-        return q.isEmpty() ? "" : " · Qtà " + q;
     }
 
     /** Riga etichetta/valore del dettaglio MEMORIA; restituisce 1 se il valore era presente, 0 se no. */
