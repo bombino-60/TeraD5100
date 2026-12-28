@@ -336,12 +336,12 @@ public class MainActivity extends Activity implements LinkClient.Listener {
             prefs.edit().putBoolean("gsDefaultOff", true).apply();
             saveEngine();
         }
-        // Una tantum: terminatore "Nessuno" (codice manuale %%SpecCode9F) di default nell'app, cosi' il
-        // codice arriva al PC su un'unica riga senza Invio finale. Si cambia con i codici del manuale
-        // (%%SpecCode9F Nessuno, 9E LF&CR, 9C CR, 9D LF, A2 TAB).
-        if (!prefs.getBoolean("terminatorNoneDefault", false)) {
-            engine.settings.terminator = "none";
-            prefs.edit().putBoolean("terminatorNoneDefault", true).apply();
+        // Una tantum: terminatore LF & CR (default del manuale, %%SpecCode9E) nell'app, cosi' ogni
+        // codice letto va a capo al termine (una riga per codice) senza a capo intermedi nel codice.
+        // Si cambia con i codici del manuale (%%SpecCode9E LF&CR, 9F Nessuno, 9C CR, 9D LF, A2 TAB).
+        if (!prefs.getBoolean("terminatorLfcrDefault", false)) {
+            engine.settings.terminator = "lfcr";
+            prefs.edit().putBoolean("terminatorLfcrDefault", true).apply();
             saveEngine();
         }
         try {

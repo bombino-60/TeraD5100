@@ -189,6 +189,9 @@ public final class TeraEngine {
         // da ZXing come GS (0x1D) all'inizio: NON fa parte dei dati. Va tolto subito, cosi' il codice
         // visualizzato, memorizzato e trasmesso al PC coincidono.
         while (raw.startsWith("\u001d")) raw = raw.substring(1);
+        // Nessun a capo intermedio: eventuali CR/LF dentro il codice vengono tolti; il terminatore
+        // impostato (LF & CR di default) manda a capo una sola volta al termine di ogni lettura.
+        raw = raw.replace("\r", "").replace("\n", "");
         String fmt = in.format == null || in.format.isEmpty() ? "MANUAL" : in.format;
         String trimmed = raw.trim();
         String key = trimmed.toUpperCase(Locale.ROOT);

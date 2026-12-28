@@ -354,6 +354,13 @@ public final class EngineTest {
         e0.settings.set("terminator", "none");
         Outcome noTerm = scan(e0, "01008848380237031728100810260408-0952", "DATA_MATRIX");
         eq("terminatore Nessuno: nessun \\r\\n in coda", "01008848380237031728100810260408-0952", noTerm.wire);
+
+        // Nessun a capo intermedio: CR/LF dentro il codice vengono tolti; il terminatore LF & CR
+        // (default manuale) manda a capo una volta al termine di ogni lettura
+        TeraEngine eNl = new TeraEngine();
+        Outcome nl = scan(eNl, "(01)08000246006851\n(10)250241\r\n(17)300331", "MANUAL");
+        eq("a capo intermedi nel codice rimossi", "(01)08000246006851(10)250241(17)300331", nl.raw);
+        eq("ogni codice letto va a capo alla fine (LF & CR)", "(01)08000246006851(10)250241(17)300331\r\n", nl.wire);
     }
 
     private static void testEanUpc() {

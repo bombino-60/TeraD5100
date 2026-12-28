@@ -247,8 +247,9 @@ impostazioni predefinite (memoria flash non modificata).
 7. **Timestamp** (se impostato): `yyyy-MM-dd HH:mm:ss` prima o dopo il codice (con uno spazio).
 8. **Prefisso + codice + suffisso** personalizzati (i caratteri di controllo 1–31 sono emessi secondo il
    **set di escape** scelto, vedi 4.3).
-9. **Terminatore** (LF, CR, TAB, LF & CR* → `\r\n`, Nessuno). Nell'app il default è **Nessuno**
-   (`%%SpecCode9F`) per avere una riga unica senza a capo.
+9. **Terminatore** (LF, CR, TAB, LF & CR* → `\r\n`, Nessuno). Nell'app il default è **LF & CR**
+   (`%%SpecCode9E`, come il manuale): ogni codice letto va a capo al termine; eventuali CR/LF interni al
+   codice vengono rimossi, quindi nessun a capo intermedio.
 
 La **forma esatta** risultante (es. `jABC-123\r\n`) è quella mostrata nell'app e nell'exe, con escape
 visibile (`\r`, `\n`, `\t`, `\b`, `\f`, `\xNN`) e in esadecimale.
@@ -325,12 +326,15 @@ possono usare sulla pistola reale per ottenere lo stesso risultato:
 
 - **Sostituzione GS Off** (`%%SpecCodeEE`, default come manuale): toglie il carattere `0x1D`; il GS
   iniziale (FNC1) non viene mai trasmesso né mostrato;
-- **Terminatore Nessuno** (`%%SpecCode9F`, default dell'app, una tantum anche per chi aggiorna): in coda
-  non viene aggiunto nulla, niente Invio né `\n`, quindi il testo resta su un'unica riga;
+- **Terminatore LF & CR** (`%%SpecCode9E`, default del manuale e dell'app, una tantum anche per chi
+  aggiorna): alla fine di ogni codice letto aggiunge `\r\n` (Invio), così **ogni riga letta va a capo**;
+  eventuali CR/LF interni al contenuto vengono rimossi, quindi **nessun a capo intermedio**. Per non avere
+  il ritorno a capo finale: `%%SpecCode9F` Nessuno; solo LF: `%%SpecCode9D`; solo CR: `%%SpecCode9C`;
+  TAB: `%%SpecCodeA2`;
 - **Data Matrix On** (`66B791`), **Codice ID Off** (`A8E7A0`), conversione Off (`%%SpecCodeA5`), nessun
   prefisso/suffisso: tutto come da manuale.
 
-Esempi (testo trasmesso = testo letto, senza GS e senza terminatore):
+Esempi (testo trasmesso = testo letto, senza GS; in coda LF & CR salvo impostazione diversa):
 
 | Codice letto | Testo trasmesso |
 |---|---|
@@ -340,9 +344,8 @@ Esempi (testo trasmesso = testo letto, senza GS e senza terminatore):
 | `010404950049779410402004286<GS>112401281729010137352402775023` | `010404950049779410402004286112401281729010137352402775023` |
 | `ART-001` | `ART-001` |
 
-Se si vuole tornare al terminatore di fabbrica: `%%SpecCode9E` LF & CR (aggiunge `\r\n`); CR:
-`%%SpecCode9C`; LF: `%%SpecCode9D`; TAB: `%%SpecCodeA2`. Il reset `%%SpecCode93` ripristina LF & CR
-come nel manuale (riscansionare poi `%%SpecCode9F` per restare senza a capo).
+Con il terminatore LF & CR ogni codice trasmesso finisce con `\r\n`: nella finestra di testo libero ogni
+lettura parte su una nuova riga. Il reset `%%SpecCode93` ripristina LF & CR come nel manuale.
 
 ### 4.3 Set di caratteri di escape (Appendice 2, pagg. 56–62)
 
@@ -507,7 +510,7 @@ TeraD5100/
 │  │                        TCP loopback, named pipe, porta COM reale)
 │  ├─ build-exe.ps1, app.manifest, app.ico
 ├─ tests/
-│  ├─ EngineTest.java       test JVM del motore (248 asserzioni)
+│  ├─ EngineTest.java       test JVM del motore (250 asserzioni)
 │  ├─ Gs1ParserTest.java    test JVM interpretazione GS1/UDI (25 controlli)
 │  ├─ DecoderTest.java      test JVM BarcodeDecoder + SensitiveScanner + ZXing (30 controlli)
 │  ├─ receiver-test.mjs     test di integrazione del ricevitore (UDP, handshake, scan, batch, ping, COM virtuale)
@@ -535,7 +538,7 @@ node tools\serve-apk.mjs --port 8080
 
 ## 7. Test eseguiti
 
-- `tests/EngineTest.java`: **248 asserzioni** sul motore (catalogo, default di fabbrica, tempo reale,
+- `tests/EngineTest.java`: **250 asserzioni** sul motore (catalogo, default di fabbrica, tempo reale,
   memorizzazione, Carica tutti i codici **senza svuotare la memoria**, Cancella/Record totali, rimozione
   di un singolo record (✕), prefisso/suffisso
   con conferma/annullamento/timeout, caratteri nascosti, conversioni, terminatori, Codice ID, GS,
@@ -641,10 +644,10 @@ Dove il manuale non specifica il dettaglio, l'emulatore adotta la convenzione in
   originale, con i soli settaggi del manuale; il GS iniziale (FNC1) non viene mai mostrato né trasmesso e
   la **Sostituzione GS è Off di default** (come il manuale, una tantum anche per chi aggiorna), quindi
   nessun `\x1D` nel flusso né nell'interfaccia. `%%SpecCodeEF` riattiva il GS se necessario.
-- **Terminatore Nessuno di default nell'app** (il manuale ha l'asterisco su LF & CR, `%%SpecCode9E`):
-  scelta voluta per ricevere ogni codice su un'unica riga senza a capo, replicabile sulla pistola reale
-  scansionando `%%SpecCode9F` «Terminatore: Nessuno». Gli altri codici del manuale restano validi:
-  `%%SpecCode9E` LF & CR, `%%SpecCode9C` CR, `%%SpecCode9D` LF, `%%SpecCodeA2` TAB.
+- **Terminatore LF & CR di default nell'app** (come il manuale, `%%SpecCode9E`; applicato una tantum
+  anche per chi aggiorna): ogni codice letto va a capo al termine; eventuali CR/LF dentro il codice vengono
+  rimossi, così non ci sono a capo intermedi. Per avere una sola riga senza Invio finale si scansiona
+  `%%SpecCode9F` «Terminatore: Nessuno»; solo CR/PF: `%%SpecCode9C`; solo LF: `%%SpecCode9D`; TAB: `%%SpecCodeA2`.
 - **Data Matrix attivo di default** nell'emulatore (il manuale ha l'asterisco su Off, `66B790`):
   scelta voluta per leggere subito i codici UDI / GS1 Data Matrix dei dispositivi medici; `66B790`
   lo disattiva e `%%SpecCode93` lo lascia attivo.
