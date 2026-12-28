@@ -111,7 +111,28 @@ public final class Gs1ParserTest {
         Gs1Parser.Result ph4 = Gs1Parser.parse("(01)00884838023703(17)281008(10)261399-0952");
         check("lotto con prefisso non-data: resta invariato", "261399-0952".equals(ph4.lot) && ph4.productionDate.isEmpty(), ph4.lot);
 
-        // 14) modulo 10
+        // 15) normalizzazione per ambiente di testo libero: (01)codice(10)lotto(17)scadenza(11)produzione
+        check("normalizza farmaco: (01)(10)(17)(11) in ordine",
+                "(01)00884838023703(10)0952(17)08/10/2028(11)08/04/2026".equals(Gs1Parser.normalizeHri("\u001d01008848380237031728100810260408-0952")),
+                String.valueOf(Gs1Parser.normalizeHri("\u001d01008848380237031728100810260408-0952")));
+        check("normalizza UDI fra parentesi con spazi",
+                "(01)08000246006851(10)250241(17)31/03/2030".equals(Gs1Parser.normalizeHri("(01)08000246006851 (10)250241 (17)300331")),
+                String.valueOf(Gs1Parser.normalizeHri("(01)08000246006851 (10)250241 (17)300331")));
+        check("normalizza UDI con GS: lotto prima di scadenza",
+                "(01)08000246006851(10)250241(17)31/03/2030".equals(Gs1Parser.normalizeHri("010800024600685110250241\u001d17300331")),
+                String.valueOf(Gs1Parser.normalizeHri("010800024600685110250241\u001d17300331")));
+        check("normalizza con AI 11 esplicito e altri AI in coda",
+                "(01)08000246006851(10)250241(17)31/03/2030(11)15/01/2024(21)SER12345(30)10(422)380"
+                        .equals(Gs1Parser.normalizeHri("(01)08000246006851(11)240115(17)300331(10)250241(21)SER12345(30)10(422)380")),
+                String.valueOf(Gs1Parser.normalizeHri("(01)08000246006851(11)240115(17)300331(10)250241(21)SER12345(30)10(422)380")));
+        check("normalizza QR GS1 con GS", Gs1Parser.normalizeHri("010404950049779410402004286\u001d112401281729010137352402775023") != null
+                && Gs1Parser.normalizeHri("010404950049779410402004286\u001d112401281729010137352402775023").startsWith(
+                "(01)04049500497794(10)402004286(17)01/01/2029(11)28/01/2024"),
+                String.valueOf(Gs1Parser.normalizeHri("010404950049779410402004286\u001d112401281729010137352402775023")));
+        check("non normalizza codici non GS1", Gs1Parser.normalizeHri("ART-001") == null && Gs1Parser.normalizeHri("https://www.notamix.it") == null, "");
+        check("non normalizza codice GS1 incompleto (dati in coda non GS1)", Gs1Parser.normalizeHri("0101234567890128ABC") == null, "");
+
+        // 16) modulo 10
         check("mod10 GTIN 0800024600685 -> 1", Gs1Parser.mod10CheckDigit("0800024600685") == 1, "");
         check("mod10 GTIN 0404950049779 -> 4", Gs1Parser.mod10CheckDigit("0404950049779") == 4, "");
 

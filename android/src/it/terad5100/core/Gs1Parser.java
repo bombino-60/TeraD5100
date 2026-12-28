@@ -54,6 +54,12 @@ public final class Gs1Parser {
         public boolean productionFromLot = false;
         /** true se il GTIN (01) ha la cifra di controllo corretta */
         public boolean gtinCheckOk = false;
+        /** AI del codice prodotto (01 oppure 02) */
+        public String gtinAi = "01";
+        /** true se l'intero codice e' stato interpretato come campi GS1 (nessun residuo) */
+        public boolean complete = false;
+        /** true se il codice era nel formato HRI con parentesi (es. (01)...(10)...) */
+        public boolean parenthesized = false;
     }
 
     private Gs1Parser() {
@@ -77,12 +83,61 @@ public final class Gs1Parser {
             return r;
         }
         if (s.indexOf('(') >= 0 && s.indexOf(')') > s.indexOf('(')) {
+            r.parenthesized = true;
             parseParenthesized(s, r);
         } else {
             parseSerialized(s, r);
         }
         finalizeSummary(r);
         return r;
+    }
+
+    /**
+     * Normalizza un codice GS1/UDI in testo leggibile con gli AI tra parentesi, adatto anche a un
+     * ambiente di testo libero (niente caratteri di controllo GS):
+     *   (01)codice (10)lotto (17)data scadenza (11)data produzione + eventuali altri AI presenti.
+     * L'ordine e' sempre 01, 10, 17, 11; le date sono in formato GG/MM/AAAA (come nel dettaglio
+     * dell'app); se la data di produzione e' ricavata dal prefisso del lotto, viene messa in (11) e
+     * tolta dal lotto. Restituisce null se il codice non e' un GS1 completo (in tal caso il chiamante
+     * trasmette il codice originale senza modifiche).
+     */
+    public static String normalizeHri(String code) {
+        Result r = parse(code);
+        if (!r.gs1 || !r.complete || r.fields.isEmpty()) return null;
+        // Normalizza solo se il codice e' riconoscibile con sicurezza come GS1: formato con parentesi,
+        // oppure contiene una chiave GS1 forte (SSCC 00, GTIN 01/02); per i codici serializzati senza
+        // chiave forte serve almeno un separatore GS con un AI di lotto/data/seriale. Evita falsi
+        // positivi su codici numerici generici (es. EAN-8 96385074 = AI interno 96 + 385074).
+        boolean trusted = r.parenthesized;
+        if (!trusted) {
+            for (Field f : r.fields) {
+                if ("00".equals(f.ai) || "01".equals(f.ai) || "02".equals(f.ai)) {
+                    trusted = true;
+                    break;
+                }
+            }
+        }
+        if (!trusted && code != null && code.indexOf('\u001d') >= 0) {
+            for (Field f : r.fields) {
+                if ("10".equals(f.ai) || "11".equals(f.ai) || "17".equals(f.ai) || "21".equals(f.ai)) {
+                    trusted = true;
+                    break;
+                }
+            }
+        }
+        if (!trusted) return null;
+        StringBuilder sb = new StringBuilder();
+        if (!r.gtin.isEmpty()) sb.append('(').append("02".equals(r.gtinAi) ? "02" : "01").append(')').append(r.gtin);
+        if (!r.lot.isEmpty()) sb.append("(10)").append(r.lot);
+        if (!r.expiryDate.isEmpty()) sb.append("(17)").append(r.expiryDate);
+        if (!r.productionDate.isEmpty()) sb.append("(11)").append(r.productionDate);
+        for (Field f : r.fields) {
+            if ("01".equals(f.ai) || "02".equals(f.ai) || "10".equals(f.ai) || "17".equals(f.ai) || "11".equals(f.ai)) continue;
+            boolean dateAi = "12".equals(f.ai) || "13".equals(f.ai) || "15".equals(f.ai) || "16".equals(f.ai);
+            String val = dateAi && isDisplayDate(f.display) ? f.display : f.value;
+            sb.append('(').append(f.ai).append(')').append(val);
+        }
+        return sb.length() == 0 ? null : sb.toString();
     }
 
     /**
@@ -95,6 +150,7 @@ public final class Gs1Parser {
         for (Field f : r.fields) {
             if (r.gtin.isEmpty() && ("01".equals(f.ai) || "02".equals(f.ai))) {
                 r.gtin = f.value;
+                r.gtinAi = f.ai;
                 if ("01".equals(f.ai) && "Cifra di controllo OK".equals(f.note)) r.gtinCheckOk = true;
             }
             if (r.lot.isEmpty() && "10".equals(f.ai)) r.lot = f.value;
@@ -146,6 +202,14 @@ public final class Gs1Parser {
         }
         if (!r.fields.isEmpty()) {
             r.gs1 = true;
+            if (pos < n) {
+                String rest = s.substring(pos).trim();
+                if (!rest.isEmpty()) {
+                    if (rest.length() > 40) rest = rest.substring(0, 40) + "…";
+                    r.note = "Parte del codice non interpretata come GS1: " + rest;
+                }
+            }
+            r.complete = r.note.isEmpty();
         } else if (r.note.isEmpty()) {
             r.note = "Il codice non contiene dati GS1 strutturati riconosciuti.";
         }
@@ -199,6 +263,7 @@ public final class Gs1Parser {
                     r.note = "Parte del codice non interpretata come GS1: " + rest;
                 }
             }
+            r.complete = r.note.isEmpty();
         } else {
             r.note = "Il codice non contiene dati GS1 strutturati riconosciuti (nessun AI GS1 all'inizio).";
         }

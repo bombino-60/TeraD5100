@@ -268,11 +268,12 @@ Oltre ai barcode lineari l'app legge i codici 2D con ZXing:
   inclinato** (ZXing da solo fatica oltre ~10°), se non viene rilevato, ogni 3 frame la luminanza viene
   raddrizzata di ±10°/±14°/±20°/±28° e si riprova la sola lettura Data Matrix.
 - Il contenuto GS1 viene trasmesso come testo senza parentesi (es. `01084392300310317281008102604080952`):
-  con `Sostituzione GS On` (default dell'emulatore) i separatori GS (0x1D) tra AI a lunghezza variabile
-  restano nel flusso (`\x1D`) esattamente come nel codice visualizzato; con `%%SpecCodeEE` (GS Off)
-  vengono rimossi. Il GS iniziale che ZXing restituisce per il marcatore FNC1 dei codici GS1 **non** fa
-  parte dei dati: viene tolto subito, quindi codice visualizzato, memorizzato e trasmesso coincidono
-  (si aggiunge solo il terminatore). Con `Codice ID On` il codice è
+  i codici GS1/UDI completi vengono **trasmessi normalizzati** con gli AI tra parentesi, in ordine
+  `(01)codice(10)lotto(17)scadenza(11)produzione` (+ eventuali altri AI): niente caratteri di controllo
+  GS, quindi il testo arriva leggibile e identico anche in un ambiente di testo libero (vedi §4.2.4).
+  Il GS iniziale che ZXing restituisce per il marcatore FNC1 dei codici GS1 **non** fa parte dei dati:
+  viene tolto subito. Per i codici non GS1 con GS interno vale `Sostituzione GS` (On di default
+  nell'emulatore, `%%SpecCodeEE` per tornare a Off). Con `Codice ID On` il codice è
   preceduto dall'ID della simbologia (`s` per QR, `w` per Data Matrix).
 - Copertura ZXing: QR, Data Matrix, Aztec, PDF417, MaxiCode (quest'ultimo configurable ma non
   decodificabile da ZXing Android); Micro QR, Micro PDF417, Han Xin non sono supportati da ZXing.
@@ -315,6 +316,32 @@ nel codice:
 - Esempio (codice UDI della prima foto): `010800024600685110250241<GS>17300331` →
   **Codice** `08000246006851`, **Data di scadenza** `31/03/2030`, **Lotto** `250241` (data di produzione
   non presente).
+
+### 4.2.4 Normalizzazione dei codici trasmessi (ambiente di testo libero)
+
+Ogni codice **GS1/UDI completo** (Data Matrix GS1, QR GS1, HRI con parentesi) viene trasmesso al PC —
+in tempo reale HID/USB-COM, con i pulsanti «Invia al PC» e «Carica tutti i codici» — in forma
+normalizzata con gli AI tra parentesi, senza caratteri di controllo GS:
+
+`(01)<GTIN>(10)<lotto>(17)<data scadenza>(11)<data produzione>` + eventuali altri AI `(AI)valore`
+
+- ordine fisso: **01** (o 02) prima, poi **10** lotto, **17** scadenza, **11** produzione, quindi gli
+  altri AI eventualmente presenti (seriale 21, quantità 30/37, paese 422, …);
+- date in formato `GG/MM/AAAA` (come nel dettaglio MEMORIA); se la data di produzione è ricavata dal
+  prefisso del lotto (`260408-0952`), va in `(11)` e il lotto resta `0952`;
+- i codici **non GS1** (es. `ART-001`, URL) e i **comandi di configurazione** (`%%SpecCode…`) restano
+  invariati; un codice che inizia come GS1 ma ha dati residui non interpretabili non viene normalizzato;
+- il terminatore impostato (`\r\n` di default) viene aggiunto in coda.
+
+Esempi verificati:
+
+| Codice letto | Testo trasmesso (senza terminatore) |
+|---|---|
+| `\x1D01008848380237031728100810260408-0952` | `(01)00884838023703(10)0952(17)08/10/2028(11)08/04/2026` |
+| `(01)08000246006851 (10)250241 (17)300331` | `(01)08000246006851(10)250241(17)31/03/2030` |
+| `010800024600685110250241<GS>17300331` | `(01)08000246006851(10)250241(17)31/03/2030` |
+| `010404950049779410402004286<GS>112401281729010137352402775023` | `(01)04049500497794(10)402004286(17)01/01/2029(11)28/01/2024(37)352402775023` |
+| `ART-001` | `ART-001` |
 
 ### 4.3 Set di caratteri di escape (Appendice 2, pagg. 56–62)
 
@@ -479,7 +506,7 @@ TeraD5100/
 │  │                        TCP loopback, named pipe, porta COM reale)
 │  ├─ build-exe.ps1, app.manifest, app.ico
 ├─ tests/
-│  ├─ EngineTest.java       test JVM del motore (246 asserzioni)
+│  ├─ EngineTest.java       test JVM del motore (247 asserzioni)
 │  ├─ Gs1ParserTest.java    test JVM interpretazione GS1/UDI (25 controlli)
 │  ├─ DecoderTest.java      test JVM BarcodeDecoder + SensitiveScanner + ZXing (30 controlli)
 │  ├─ receiver-test.mjs     test di integrazione del ricevitore (UDP, handshake, scan, batch, ping, COM virtuale)
@@ -507,19 +534,21 @@ node tools\serve-apk.mjs --port 8080
 
 ## 7. Test eseguiti
 
-- `tests/EngineTest.java`: **246 asserzioni** sul motore (catalogo, default di fabbrica, tempo reale,
+- `tests/EngineTest.java`: **247 asserzioni** sul motore (catalogo, default di fabbrica, tempo reale,
   memorizzazione, Carica tutti i codici **senza svuotare la memoria**, Cancella/Record totali, rimozione
   di un singolo record (✕), prefisso/suffisso
   con conferma/annullamento/timeout, caratteri nascosti, conversioni, terminatori, Codice ID, GS,
   EAN/UPC con tutte le opzioni, filtri simbologie, set di escape, timestamp, batteria, interfaccia
   2.4G/USB-COM, persistenza JSON).
-- `tests/Gs1ParserTest.java` (Gs1Parser, JVM): **34 controlli** — UDI della foto (prodotto, lotto,
+- `tests/Gs1ParserTest.java` (Gs1Parser, JVM): **41 controlli** — UDI della foto (prodotto, lotto,
   scadenza), **codice farmaceutico della foto** `01 00884838023703 17 281008 10 260408-0952` (GTIN,
   scadenza 08/10/2028, data di produzione 08/04/2026 ricavata dal prefisso del lotto, lotto 0952, anche
   senza GS iniziale e con AI 11 esplicito), lotto con prefisso non-data lasciato invariato, formato con
   parentesi, QR GS1 con GS, giorno 00 = fine mese (28/02/2029), data non valida, cifra di controllo GTIN
   errata, AI produzione/seriale/quantità/paese di origine, GS tra campi variabili, codici non GS1
-  (`ART-001`, URL), identificatore `]d2`.
+  (`ART-001`, URL), identificatore `]d2`, e **normalizzazione per testo libero** (`normalizeHri`:
+  ordine 01/10/17/11, date GG/MM/AAAA, altri AI in coda, non-normalizzazione di codici non GS1 o
+  incompleti).
 - `tests/DecoderTest.java` (BarcodeDecoder + SensitiveScanner + ZXing, JVM): **30 controlli** con codici
   2D generati al volo — Data Matrix GS1 (diritto e con frame ruotato), Data Matrix con separatore GS,
   Data Matrix disabilitato (ignorato), QR GS1 (diritto e ruotato), punti `ResultPoint` per il riquadro di
@@ -609,11 +638,12 @@ Dove il manuale non specifica il dettaglio, l'emulatore adotta la convenzione in
   `Record totali: N`, `Livello batteria: N%`, `Tera D5100 Ver.02.1.04` seguito dal terminatore corrente
   (il manuale dice solo "trasmette al PC …").
 - **Capacità memoria flash**: 4096 record (il manuale non indica il valore).
-- **Codice trasmesso = codice visualizzato**: il GS iniziale (FNC1) restituito da ZXing sui codici GS1
-  viene rimosso (non è un dato) e la **Sostituzione GS è On di default** (una tantum anche per chi
-  aggiorna), così i separatori GS interni (`0x1D`) vengono trasmessi come nel codice visualizzato. Nel
-  ricevitore HID il GS viene digitato come `Ctrl+]`; in USB-COM resta il byte `1D`. `%%SpecCodeEE`
-  ripristina la rimozione dei GS come nel manuale.
+- **Codice trasmesso normalizzato per il testo libero**: il GS iniziale (FNC1) restituito da ZXing sui
+  codici GS1 viene rimosso (non è un dato) e ogni codice GS1 completo viene trasmesso come testo HRI con
+  AI tra parentesi: `(01)codice(10)lotto(17)scadenza(11)produzione` (+ altri AI), date `GG/MM/AAAA`.
+  Niente caratteri di controllo: in HID e in USB-COM arriva lo stesso testo leggibile. La
+  **Sostituzione GS è comunque On di default** (una tantum anche per chi aggiorna) per i codici non
+  GS1 con GS interno; `%%SpecCodeEE` ripristina la rimozione dei GS.
 - **Data Matrix attivo di default** nell'emulatore (il manuale ha l'asterisco su Off, `66B790`):
   scelta voluta per leggere subito i codici UDI / GS1 Data Matrix dei dispositivi medici; `66B790`
   lo disattiva e `%%SpecCode93` lo lascia attivo.

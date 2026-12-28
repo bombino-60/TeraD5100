@@ -338,11 +338,17 @@ public final class EngineTest {
         e0.settings.set("gs", "true");
         Outcome fnc = scan(e0, "\u001d01008848380237031728100810260408-0952", "DATA_MATRIX");
         eq("FNC1 iniziale rimosso dal codice", "01008848380237031728100810260408-0952", fnc.raw);
-        eq("trasmesso = visualizzato (+ terminatore)", "01008848380237031728100810260408-0952\r\n", fnc.wire);
+        eq("codice trasmesso normalizzato con AI: 01, 10, 17, 11",
+                "(01)00884838023703(10)0952(17)08/10/2028(11)08/04/2026\r\n", fnc.wire);
 
-        // Codice GS1 con separatore GS interno: con default On il trasmesso contiene lo stesso GS
+        // Codice GS1 con separatore GS interno: trasmesso normalizzato con gli stessi valori
         Outcome gsKeep = scan(e0, "010404950049779410402004286\u001d112401281729010137352402775023", "QR_CODE");
-        eq("GS interno mantenuto (trasmesso = visualizzato)", "010404950049779410402004286\u001d112401281729010137352402775023\r\n", gsKeep.wire);
+        eq("GS1 con GS interno normalizzato (01,10,17,11 + altri)",
+                "(01)04049500497794(10)402004286(17)01/01/2029(11)28/01/2024(37)352402775023\r\n", gsKeep.wire);
+
+        // Codice non GS1: trasmesso invariato
+        Outcome plain = scan(e0, "ART-001", "QR_CODE");
+        eq("codice non GS1 trasmesso invariato", "ART-001\r\n", plain.wire);
     }
 
     private static void testEanUpc() {
