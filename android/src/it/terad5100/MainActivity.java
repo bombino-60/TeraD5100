@@ -322,6 +322,12 @@ public class MainActivity extends Activity implements LinkClient.Listener {
             prefs.edit().putBoolean("dmDefaultOn", true).apply();
             saveEngine();
         }
+        // Una tantum: Sostituzione GS On di default nell'emulatore (trasmesso = visualizzato, GS inclusi).
+        if (!prefs.getBoolean("gsDefaultOn", false)) {
+            engine.settings.gs = true;
+            prefs.edit().putBoolean("gsDefaultOn", true).apply();
+            saveEngine();
+        }
         try {
             String l = prefs.getString("last", "");
             if (!l.isEmpty()) last = LastRead.fromMap(MiniJson.parseObject(l));

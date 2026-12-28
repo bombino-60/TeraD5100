@@ -538,6 +538,8 @@ namespace TeraD5100Receiver
                 else if (c == '\b') { if (TapVk(VK_BACK, false)) typed++; else blocked++; Thread.Sleep(8); }
                 else if (c == '\u001B') { if (TapVk(VK_ESCAPE, false)) typed++; else blocked++; Thread.Sleep(8); }
                 else if (c == '\u007F') { if (TapVk(VK_DELETE, true)) typed++; else blocked++; Thread.Sleep(8); }
+                // GS (0x1D) dei codici GS1: come i lettori barcode in HID si invia Ctrl+] (VK_OEM_6)
+                else if (c == '\u001D') { if (CtrlKey(0xDD)) typed++; else blocked++; Thread.Sleep(8); }
                 else if (c >= 1 && c <= 26) { if (CtrlKey((ushort)('A' + c - 1))) typed++; else blocked++; Thread.Sleep(8); }
                 else if (c >= 32)
                 {

@@ -237,6 +237,8 @@ impostazioni predefinite (memoria flash non modificata).
 2. **Opzioni EAN/UPC**: cifra di controllo/sistema, conversioni EAN-8→EAN-13, UPC-A→EAN-13,
    UPC-E→UPC-A (espansione standard), cifra di controllo UPC-E (default: 6 cifre centrali).
 3. **Sostituzione GS**: Off* → il carattere GS (`0x1D`) viene rimosso; On → resta nel flusso (`\x1D`).
+   **Nell'emulatore il default è On**, così il codice trasmesso è uguale a quello visualizzato (GS compresi);
+   `%%SpecCodeEE` riporta a Off.
 4. **Conversione tastiera**: Off*/Inverti/MAIUSCOLO/minuscolo sui caratteri del codice.
 5. **Nascondi primi/ultimi N** caratteri.
 6. **Codice ID** (se On): prefisso con il carattere della tabella "Codice carta ID" (pagg. 35–36):
@@ -266,8 +268,11 @@ Oltre ai barcode lineari l'app legge i codici 2D con ZXing:
   inclinato** (ZXing da solo fatica oltre ~10°), se non viene rilevato, ogni 3 frame la luminanza viene
   raddrizzata di ±10°/±14°/±20°/±28° e si riprova la sola lettura Data Matrix.
 - Il contenuto GS1 viene trasmesso come testo senza parentesi (es. `01084392300310317281008102604080952`):
-  con `Sostituzione GS Off` (default) i separatori GS (0x1D) tra AI a lunghezza variabile vengono
-  rimossi; con `%%SpecCodeEF` (GS On) restano nel flusso (`\x1D`). Con `Codice ID On` il codice è
+  con `Sostituzione GS On` (default dell'emulatore) i separatori GS (0x1D) tra AI a lunghezza variabile
+  restano nel flusso (`\x1D`) esattamente come nel codice visualizzato; con `%%SpecCodeEE` (GS Off)
+  vengono rimossi. Il GS iniziale che ZXing restituisce per il marcatore FNC1 dei codici GS1 **non** fa
+  parte dei dati: viene tolto subito, quindi codice visualizzato, memorizzato e trasmesso coincidono
+  (si aggiunge solo il terminatore). Con `Codice ID On` il codice è
   preceduto dall'ID della simbologia (`s` per QR, `w` per Data Matrix).
 - Copertura ZXing: QR, Data Matrix, Aztec, PDF417, MaxiCode (quest'ultimo configurable ma non
   decodificabile da ZXing Android); Micro QR, Micro PDF417, Han Xin non sono supportati da ZXing.
@@ -474,7 +479,7 @@ TeraD5100/
 │  │                        TCP loopback, named pipe, porta COM reale)
 │  ├─ build-exe.ps1, app.manifest, app.ico
 ├─ tests/
-│  ├─ EngineTest.java       test JVM del motore (243 asserzioni)
+│  ├─ EngineTest.java       test JVM del motore (246 asserzioni)
 │  ├─ Gs1ParserTest.java    test JVM interpretazione GS1/UDI (25 controlli)
 │  ├─ DecoderTest.java      test JVM BarcodeDecoder + SensitiveScanner + ZXing (30 controlli)
 │  ├─ receiver-test.mjs     test di integrazione del ricevitore (UDP, handshake, scan, batch, ping, COM virtuale)
@@ -502,7 +507,7 @@ node tools\serve-apk.mjs --port 8080
 
 ## 7. Test eseguiti
 
-- `tests/EngineTest.java`: **243 asserzioni** sul motore (catalogo, default di fabbrica, tempo reale,
+- `tests/EngineTest.java`: **246 asserzioni** sul motore (catalogo, default di fabbrica, tempo reale,
   memorizzazione, Carica tutti i codici **senza svuotare la memoria**, Cancella/Record totali, rimozione
   di un singolo record (✕), prefisso/suffisso
   con conferma/annullamento/timeout, caratteri nascosti, conversioni, terminatori, Codice ID, GS,
@@ -604,6 +609,11 @@ Dove il manuale non specifica il dettaglio, l'emulatore adotta la convenzione in
   `Record totali: N`, `Livello batteria: N%`, `Tera D5100 Ver.02.1.04` seguito dal terminatore corrente
   (il manuale dice solo "trasmette al PC …").
 - **Capacità memoria flash**: 4096 record (il manuale non indica il valore).
+- **Codice trasmesso = codice visualizzato**: il GS iniziale (FNC1) restituito da ZXing sui codici GS1
+  viene rimosso (non è un dato) e la **Sostituzione GS è On di default** (una tantum anche per chi
+  aggiorna), così i separatori GS interni (`0x1D`) vengono trasmessi come nel codice visualizzato. Nel
+  ricevitore HID il GS viene digitato come `Ctrl+]`; in USB-COM resta il byte `1D`. `%%SpecCodeEE`
+  ripristina la rimozione dei GS come nel manuale.
 - **Data Matrix attivo di default** nell'emulatore (il manuale ha l'asterisco su Off, `66B790`):
   scelta voluta per leggere subito i codici UDI / GS1 Data Matrix dei dispositivi medici; `66B790`
   lo disattiva e `%%SpecCode93` lo lascia attivo.

@@ -326,12 +326,23 @@ public final class EngineTest {
         scan(eng, "A8E7A0", "CODE_128");
         eq("codeId: off", "12345\r\n", eng.formatWire("12345", "CODE_128", clock));
 
-        // GS replacement
+        // GS replacement: default emulatore On (GS mantenuto: trasmesso = visualizzato)
+        eq("GS default (On): mantenuto", "0101234567890128\u001dABC\r\n", eng.formatWire("0101234567890128\u001dABC", "CODE_128", clock));
+        scan(eng, "%%SpecCodeEE", "CODE_128");
         eq("GS off: rimosso", "0101234567890128ABC\r\n", eng.formatWire("0101234567890128\u001dABC", "CODE_128", clock));
         scan(eng, "%%SpecCodeEF", "CODE_128");
-        eq("GS on: mantenuto", "0101234567890128\u001dABC\r\n", eng.formatWire("0101234567890128\u001dABC", "CODE_128", clock));
-        scan(eng, "%%SpecCodeEE", "CODE_128");
-        eq("GS off di nuovo", "0101234567890128ABC\r\n", eng.formatWire("0101234567890128\u001dABC", "CODE_128", clock));
+        eq("GS on di nuovo: mantenuto", "0101234567890128\u001dABC\r\n", eng.formatWire("0101234567890128\u001dABC", "CODE_128", clock));
+
+        // FNC1 iniziale (GS 0x1D davanti al codice GS1) rimosso: visualizzato = trasmesso
+        TeraEngine e0 = new TeraEngine();
+        e0.settings.set("gs", "true");
+        Outcome fnc = scan(e0, "\u001d01008848380237031728100810260408-0952", "DATA_MATRIX");
+        eq("FNC1 iniziale rimosso dal codice", "01008848380237031728100810260408-0952", fnc.raw);
+        eq("trasmesso = visualizzato (+ terminatore)", "01008848380237031728100810260408-0952\r\n", fnc.wire);
+
+        // Codice GS1 con separatore GS interno: con default On il trasmesso contiene lo stesso GS
+        Outcome gsKeep = scan(e0, "010404950049779410402004286\u001d112401281729010137352402775023", "QR_CODE");
+        eq("GS interno mantenuto (trasmesso = visualizzato)", "010404950049779410402004286\u001d112401281729010137352402775023\r\n", gsKeep.wire);
     }
 
     private static void testEanUpc() {

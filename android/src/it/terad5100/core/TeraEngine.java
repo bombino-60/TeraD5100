@@ -138,6 +138,8 @@ public final class TeraEngine {
                 Map<String, Object> rm = (Map<String, Object>) o;
                 Record r = new Record();
                 r.raw = MiniJson.str(rm, "raw", "");
+                // pulizia dei record salvati da versioni precedenti: il GS iniziale (FNC1) non e' un dato
+                while (r.raw.startsWith("\u001d")) r.raw = r.raw.substring(1);
                 r.format = MiniJson.str(rm, "format", "MANUAL");
                 r.time = MiniJson.lng(rm, "time", 0);
                 if (memory.size() < MEMORY_CAPACITY) memory.add(r);
@@ -183,6 +185,10 @@ public final class TeraEngine {
     public Outcome process(Input in) {
         long now = in.time > 0 ? in.time : System.currentTimeMillis();
         String raw = in.text == null ? "" : in.text;
+        // Il marcatore FNC1 iniziale delle simbologie GS1 (Data Matrix GS1 / QR GS1) viene restituito
+        // da ZXing come GS (0x1D) all'inizio: NON fa parte dei dati. Va tolto subito, cosi' il codice
+        // visualizzato, memorizzato e trasmesso al PC coincidono.
+        while (raw.startsWith("\u001d")) raw = raw.substring(1);
         String fmt = in.format == null || in.format.isEmpty() ? "MANUAL" : in.format;
         String trimmed = raw.trim();
         String key = trimmed.toUpperCase(Locale.ROOT);

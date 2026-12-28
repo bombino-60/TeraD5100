@@ -286,11 +286,11 @@ public final class DecoderTest {
         check("Motore: Data Matrix in tempo reale -> in attesa di ack", o.awaitingAck && "data".equals(o.kind), o.status + " " + o.message);
         check("Motore: wire = codice + terminatore LF&CR", (dmText + "\r\n").equals(o.wire), vis(o.wire));
         TeraEngine.Outcome o2 = eng.process(new TeraEngine.Input(qrGs, "QR_CODE", System.currentTimeMillis()));
-        // GS rimosso di default (Sostituzione GS Off): il codice resta senza separatori
-        check("Motore: QR con GS rimosso di default", o2.awaitingAck && (qrGs.replace("\u001d", "") + "\r\n").equals(o2.wire), vis(o2.wire));
-        eng.settings.set("gs", "true");
+        // Default emulatore: Sostituzione GS On -> trasmesso = visualizzato (separatori GS inclusi)
+        check("Motore: QR con GS mantenuto di default (trasmesso = visualizzato)", o2.awaitingAck && (qrGs + "\r\n").equals(o2.wire), vis(o2.wire));
+        eng.settings.set("gs", "false");
         TeraEngine.Outcome o3 = eng.process(new TeraEngine.Input(qrGs, "QR_CODE", System.currentTimeMillis()));
-        check("Motore: QR con GS mantenuto (Sostituzione GS On)", o3.awaitingAck && (qrGs + "\r\n").equals(o3.wire), vis(o3.wire));
+        check("Motore: QR con GS rimosso (Sostituzione GS Off)", o3.awaitingAck && (qrGs.replace("\u001d", "") + "\r\n").equals(o3.wire), vis(o3.wire));
 
         System.out.println("\nTest decoder: " + passed + " superati, " + failed + " falliti");
         if (failed > 0) System.exit(1);

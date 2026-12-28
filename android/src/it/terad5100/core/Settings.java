@@ -88,7 +88,10 @@ public final class Settings {
         buzzer = "high";
         sleep = "30s";
         conversion = "off";
-        gs = false;
+        // Nell'emulatore la Sostituzione GS e' On di default (nel manuale l'asterisco e' su Off): cosi'
+        // il codice trasmesso al PC e' uguale a quello visualizzato, separatori GS (0x1D) compresi.
+        // Si torna alla rimozione dei GS con %%SpecCodeEE "Sostituzione GS: Off".
+        gs = true;
         codeId = false;
         mirrorQr = false;
         mirrorDm = false;
