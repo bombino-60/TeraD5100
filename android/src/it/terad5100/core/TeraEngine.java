@@ -42,6 +42,8 @@ public final class TeraEngine {
         public long time;
         /** Quantità articoli per codici senza AI 37 (default 1); per i GS1 vale l'AI 37 nel codice. */
         public int quantity = 1;
+        /** Descrizione articolo inserita nel dettaglio codice (testo libero, max 200 caratteri). */
+        public String description = "";
     }
 
     public static final class Input {
@@ -169,6 +171,7 @@ public final class TeraEngine {
             rm.put("format", r.format);
             rm.put("time", r.time);
             rm.put("quantity", effectiveQuantity(r));
+            rm.put("description", r.description == null ? "" : r.description);
             mem.add(rm);
         }
         m.put("memory", mem);
@@ -194,6 +197,9 @@ public final class TeraEngine {
                 r.format = MiniJson.str(rm, "format", "MANUAL");
                 r.time = MiniJson.lng(rm, "time", 0);
                 r.quantity = clampQty(MiniJson.integer(rm, "quantity", 1));
+                String desc = MiniJson.str(rm, "description", "");
+                if (desc.length() > 200) desc = desc.substring(0, 200);
+                r.description = desc;
                 if (memory.size() < MEMORY_CAPACITY) memory.add(r);
             }
         }

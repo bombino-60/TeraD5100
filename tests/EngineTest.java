@@ -209,7 +209,9 @@ public final class EngineTest {
         TeraEngine.Record r = eng.memory.get(0);
         eq("qty non GS1: default 1", 1, TeraEngine.effectiveQuantity(r));
         eq("qty non GS1: isGs1 false", false, TeraEngine.isGs1Code(r.raw));
+        eq("descrizione: default vuota", "", r.description);
         r.quantity = 10;
+        r.description = "Contenitore blu 250 g";
         eq("qty non GS1: impostata 10", 10, TeraEngine.effectiveQuantity(r));
         Outcome up = scan(eng, "%%SpecCode16", "CODE_128");
         eq("qty non GS1: upload 1 elemento", 1, up.items == null ? 0 : up.items.size());
@@ -223,6 +225,7 @@ public final class EngineTest {
         TeraEngine e2 = new TeraEngine();
         e2.fromMap(it.terad5100.core.MiniJson.parseObject(json));
         eq("qty non GS1: persistenza quantity 10", 10, TeraEngine.effectiveQuantity(e2.memory.get(0)));
+        eq("descrizione: persistenza", "Contenitore blu 250 g", e2.memory.get(0).description);
         eq("qty non GS1: riserializza", json, it.terad5100.core.MiniJson.stringify(e2.toMap()));
 
         // codici GS1 con AI 37: la quantita' resta quella del codice

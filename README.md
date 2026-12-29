@@ -311,6 +311,7 @@ nel codice:
 | **Data di scadenza** | AI `(17)` (use by), es. `281008` → `08/10/2028` |
 | **Lotto** | AI `(10)`; se il prefisso è la data di produzione viene tolto (es. `260408-0952` → lotto `0952`) |
 | **Quantità** (modificabile) | **Sempre presente**, anche per codici non GS1. Codici GS1: AI `(37)` se presente, altrimenti default `1`; premendo **Salva** viene sostituito l'AI 37 esistente oppure aggiunto `37<quantità>` in coda. Codici non GS1 (es. `80725497`): valore libero `1..999` (default `1`) salvato nel record; all'**Invia al PC**/`Carica tutti i codici` il codice viene trasmesso ripetuto per la quantità indicata (es. `10` × `80725497`) così il magazzino somma gli articoli senza doverli scansionare 10 volte. In MEMORIA la quantità compare come numero a sinistra della riga. |
+| **Descrizione articolo** | Testo libero (max 200 caratteri) inseribile nel dettaglio codice e salvato con il record in MEMORIA; compare sotto il codice nella riga di MEMORIA. Per ora resta nell'app. |
 
 - Le date GS1 `YYMMDD` sono mostrate come `GG/MM/AAAA` (anno 20YY; giorno `00` = ultimo giorno del
   mese). Se il codice non contiene nessuno di questi quattro valori il dialogo lo dice.
@@ -559,7 +560,7 @@ TeraD5100/
 │  │                        TCP loopback, named pipe, porta COM reale)
 │  ├─ build-exe.ps1, app.manifest, app.ico
 ├─ tests/
-│  ├─ EngineTest.java       test JVM del motore (264 asserzioni)
+│  ├─ EngineTest.java       test JVM del motore (266 asserzioni)
 │  ├─ Gs1ParserTest.java    test JVM interpretazione GS1/UDI (44 controlli)
 │  ├─ PhotoClientTest.java  test JVM client HTTP foto TeraD5100 -> CRI Magazzino (7 controlli)
 │  ├─ DecoderTest.java      test JVM BarcodeDecoder + SensitiveScanner + ZXing (30 controlli)
@@ -588,7 +589,7 @@ node tools\serve-apk.mjs --port 8080
 
 ## 7. Test eseguiti
 
-- `tests/EngineTest.java`: **264 asserzioni** sul motore (catalogo, default di fabbrica, tempo reale,
+- `tests/EngineTest.java`: **266 asserzioni** sul motore (catalogo, default di fabbrica, tempo reale,
   memorizzazione, Carica tutti i codici **senza svuotare la memoria**, Cancella/Record totali, rimozione
   di un singolo record (✕), prefisso/suffisso
   con conferma/annullamento/timeout, caratteri nascosti, conversioni, terminatori, Codice ID, GS,

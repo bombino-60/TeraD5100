@@ -20,6 +20,7 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.text.InputFilter;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -766,8 +767,14 @@ public class MainActivity extends Activity implements LinkClient.Listener {
             TextView raw = Ui.mono(this, visibleCode(rec.raw), 13.5f, Ui.TEXT, true);
             raw.setSingleLine(true);
             raw.setEllipsize(TextUtils.TruncateAt.END);
-            TextView sub = Ui.text(this, formatTime(rec.time, "dd/MM HH:mm:ss") + " · " + TeraEngine.formatLabel(rec.format), 11f, Ui.MUTED, false);
             texts.addView(raw);
+            if (rec.description != null && !rec.description.trim().isEmpty()) {
+                TextView desc = Ui.text(this, rec.description.trim(), 12.5f, Ui.TEXT, false);
+                desc.setSingleLine(true);
+                desc.setEllipsize(TextUtils.TruncateAt.END);
+                texts.addView(desc);
+            }
+            TextView sub = Ui.text(this, formatTime(rec.time, "dd/MM HH:mm:ss") + " · " + TeraEngine.formatLabel(rec.format), 11f, Ui.MUTED, false);
             texts.addView(sub);
             row.addView(texts, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
@@ -2393,6 +2400,24 @@ public class MainActivity extends Activity implements LinkClient.Listener {
                 11f, Ui.DIM, false);
         box.addView(qhint);
 
+        // Descrizione articolo: testo libero salvato nel record di MEMORIA.
+        addSettingsSection(box, "Descrizione articolo");
+        final EditText descEdit = new EditText(this);
+        descEdit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        descEdit.setSingleLine(true);
+        descEdit.setFilters(new InputFilter[]{new InputFilter.LengthFilter(200)});
+        descEdit.setHint("Descrizione articolo");
+        descEdit.setText(rec.description == null ? "" : rec.description);
+        descEdit.setTextColor(Ui.TEXT);
+        descEdit.setHintTextColor(Ui.DIM);
+        descEdit.setBackground(Ui.roundedStroke(Ui.PANEL_3, Ui.STROKE, dp(1), dp(9)));
+        descEdit.setPadding(dp(10), dp(8), dp(10), dp(8));
+        descEdit.setTextSize(15f);
+        descEdit.setContentDescription("Descrizione articolo");
+        box.addView(descEdit, wrapWithTop(dp(4)));
+        TextView descHint = Ui.text(this, "Testo libero (max 200 caratteri) salvato con il codice in MEMORIA.", 11f, Ui.DIM, false);
+        box.addView(descHint, wrapWithTop(dp(4)));
+
         // Foto prodotto: Scatta foto apre la fotocamera; dopo lo scatto mostra l'anteprima con X per rimuoverla.
         addSettingsSection(box, "Foto prodotto");
         final PhotoSection photoSection = new PhotoSection();
@@ -2440,6 +2465,7 @@ public class MainActivity extends Activity implements LinkClient.Listener {
                 .setView(sv)
                 .setNegativeButton("Chiudi", null);
         builder.setPositiveButton("Salva", (d, which) -> {
+            boolean changed = false;
             int q = 1;
             try {
                 q = Integer.parseInt(qtyEdit.getText().toString().trim());
@@ -2454,19 +2480,25 @@ public class MainActivity extends Activity implements LinkClient.Listener {
                 if (updated == null) updated = oldRaw;
                 rec.raw = updated;
                 rec.quantity = q;
-                if (!oldRaw.equals(updated) || oldQty != rec.quantity) {
-                    saveEngine();
-                    refreshMemoryCard();
-                    feedback.vibrate(15);
-                }
+                if (!oldRaw.equals(updated) || oldQty != rec.quantity) changed = true;
             } else {
                 if (q > 999) q = 999;
                 if (rec.quantity != q) {
                     rec.quantity = q;
-                    saveEngine();
-                    refreshMemoryCard();
-                    feedback.vibrate(15);
+                    changed = true;
                 }
+            }
+            String newDesc = descEdit.getText().toString().trim();
+            if (newDesc.length() > 200) newDesc = newDesc.substring(0, 200);
+            String oldDesc = rec.description == null ? "" : rec.description;
+            if (!newDesc.equals(oldDesc)) {
+                rec.description = newDesc;
+                changed = true;
+            }
+            if (changed) {
+                saveEngine();
+                refreshMemoryCard();
+                feedback.vibrate(15);
             }
         });
         builder.show();
