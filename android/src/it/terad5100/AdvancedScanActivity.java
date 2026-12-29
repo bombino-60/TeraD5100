@@ -156,7 +156,10 @@ public class AdvancedScanActivity extends Activity {
         torchBadge = Ui.text(this, "🔦", 12f, Ui.MUTED, true);
         torchBadge.setPadding(dp(10), dp(5), dp(10), dp(5));
         torchBadge.setBackground(Ui.rounded(Ui.PANEL_2, dp(9)));
-        torchBadge.setContentDescription("Torcia");
+        torchBadge.setContentDescription("Torcia spenta: tocca per accendere");
+        torchBadge.setClickable(true);
+        torchBadge.setFocusable(true);
+        torchBadge.setOnClickListener(v -> toggleTorchFromBadge());
         topBar.addView(torchBadge);
         root.addView(topBar, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
@@ -483,8 +486,7 @@ public class AdvancedScanActivity extends Activity {
                 c.setPreviewCallbackWithBuffer(previewCallback);
             }
             c.startPreview();
-            // torcia accesa subito (parametri separati: se il dispositivo non la gradisce la fotocamera resta attiva)
-            if (torchSupported) setTorchOnThread(true);
+            // torcia comandata manualmente dal pulsante in alto a destra
             final String msg = previewW + "×" + previewH + " · zoom " + String.format(Locale.ITALY, "%.1f", zoomRatio / 100f)
                     + "× · focus " + chosenFocus + " · torcia " + (torchOn ? "accesa" : "non disponibile");
             Log.d(TAG, "Scanner avanzato: " + msg);
@@ -505,6 +507,9 @@ public class AdvancedScanActivity extends Activity {
 
     private void updateTorchBadge() {
         if (torchBadge == null) return;
+        torchBadge.setContentDescription(torchSupported
+                ? (torchOn ? "Torcia accesa: tocca per spegnere" : "Torcia spenta: tocca per accendere")
+                : "Torcia non disponibile");
         if (torchOn) {
             torchBadge.setText("🔦 ON");
             torchBadge.setTextColor(0xFF0A1020);
@@ -514,6 +519,14 @@ public class AdvancedScanActivity extends Activity {
             torchBadge.setTextColor(Ui.MUTED);
             torchBadge.setBackground(Ui.rounded(Ui.PANEL_2, dp(9)));
         }
+    }
+
+    private void toggleTorchFromBadge() {
+        if (!torchSupported) return;
+        Handler h = camHandler;
+        if (h == null) return;
+        h.post(() -> setTorchOnThread(!torchOn));
+        if (feedback != null) feedback.vibrate(10);
     }
 
     private void setTorchOnThread(boolean on) {

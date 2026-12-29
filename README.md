@@ -154,7 +154,7 @@ Disposizione (dall'alto in basso), pensata per inquadrare prima e leggere al toc
   **sezione dedicata a schermo intero**, diversa dallo scanner di sistema del mirino, pensata per i codici
   difficili (Data Matrix UDI blu/piccoli/inclinati, QR piccoli, poco contrasto, luce non uniforme). Usa
   la fotocamera posteriore alla massima risoluzione fino a **1280 px** (4:3, es. 1280×960), zoom 1,5×,
-  fuoco continuo e **torcia sempre accesa** durante la ricerca. Il motore `SensitiveScanner` analizza
+  fuoco continuo e **torcia comandabile dal pulsante in alto a destra** (ON/OFF, spenta all'avvio). Il motore `SensitiveScanner` analizza
   ogni frame con: lettura rapida su tutto il frame; **zona sensibile** centrale (72%, riquadro azzurro)
   **ingrandita fino a 2×**; **normalizzazione del contrasto** (percentili 2%–98%); **contrasto + soglia
   adattiva locale** (immagine integrale); **raddrizzamento** del ROI di ±8°/±16°/±24° (2 angoli per
@@ -290,7 +290,7 @@ Oltre ai barcode lineari l'app legge i codici 2D con ZXing:
 
 Sezione separata dallo scanner di sistema del mirino, per i codici che il decoder standard non riesce a
 leggere (stampa blu, moduli piccoli, inclinazione, riflessi, luce non uniforme). Fotocamera posteriore
-fino a 1280 px (4:3 preferito), zoom 1,5×, fuoco continuo, torcia accesa durante la ricerca. Ogni frame
+fino a 1280 px (4:3 preferito), zoom 1,5×, fuoco continuo, torcia comandabile dal pulsante in alto a destra (ON/OFF, spenta all'avvio). Ogni frame
 fa la lettura rapida e poi una strategia pesante a rotazione: ROI centrale 72% ingrandita fino a 2×
 (bilineare), contrasto + soglia adattiva locale, raddrizzamento del ROI (±8°/±16°/±24°, due angoli per
 passata), normalizzazione del contrasto su tutto il frame, PURE_BARCODE su Data Matrix/QR, formati
