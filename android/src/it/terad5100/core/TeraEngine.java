@@ -85,6 +85,8 @@ public final class TeraEngine {
         public boolean ledBlueBlink;
         public boolean vibrate;
         public int records;
+        /** true quando il comando ha svuotato la memoria (%%SpecCode18): vanno cancellate anche le foto locali. */
+        public boolean memoryCleared;
     }
 
     private static final class Pending {
@@ -492,6 +494,7 @@ public final class TeraEngine {
                 o.beep = "config";
                 o.ledFlashes = 2;
                 o.records = 0;
+                o.memoryCleared = true;
                 o.message = "Cancella tutti i codici: memoria flash svuotata (" + n + " codici eliminati senza trasmetterli al PC).";
                 return o;
             }

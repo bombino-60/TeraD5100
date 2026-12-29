@@ -333,6 +333,12 @@ Nello stesso dialogo **Dettaglio codice** c'è la sezione **Foto prodotto** con 
 - toccando **Scatta foto** si apre la schermata fotocamera **Foto prodotto** (anteprima a schermo intero,
   zoom 1,5×, fuoco continuo, pulsante **Torcia** se supportata) con **Scatta** e **Annulla**: la foto
   diventa un JPEG fino a 1280 px lato massimo, ruotato come l'anteprima;
+- dopo lo scatto, al posto del pulsante **Scatta foto** viene mostrata l'**anteprima della foto** (con
+  tasto **✕** in alto a destra, `Rimuovi foto prodotto`), anche riaprendo il dettaglio codice o l'app;
+  la **✕** cancella la foto dal dispositivo (copia interna, `Pictures/TeraD5100/<codice>.jpg` e
+  anteprima) e fa ricomparire **Scatta foto** per rifarla;
+- **Cancella memoria** (`%%SpecCode18`) e la rimozione di un singolo record (`✕` in MEMORIA) cancellano
+  anche le foto prodotto salvate sul dispositivo (copie interne e `Pictures/TeraD5100`), come per i dati;
 - in **modalità Tempo reale** l'app cerca il server di **CRI Magazzino** (`Telefono come lettore (Wi-Fi)`):
   prova l'host del ricevitore sulla porta `48900`, poi la discovery UDP `CRIMAG_LETTORE_DISCOVER_V1`
   sulla porta `48901` e infine le porte `48900`-`48909`; invia `POST /api/tera-photo` con
