@@ -165,7 +165,7 @@ Disposizione (dall'alto in basso), pensata per inquadrare prima e leggere al toc
   invio al PC, cronologia). ✕ in alto a sinistra annulla e torna al mirino.
 - **MEMORIA**: elenco dei codici in **memoria** (modalità memorizzazione, `%%SpecCode11`), con contatore
   `n / 4096`. **L'ultimo codice letto è in cima** (ordine dal più recente). A sinistra di ogni riga c'è
-  la **quantità di articoli** (AI 37 se presente nel codice, altrimenti **1**), così si sa quanti
+  la **quantità di articoli** (AI 37 se presente nel codice GS1, altrimenti la quantità impostata nel dettaglio, default **1**; per i codici non GS1 all'invio al PC il codice viene ripetuto per la quantità indicata), così si sa quanti
   articoli si inviano; toccando la riga si apre il dettaglio dove la quantità si può cambiare
   (sostituita se l'AI 37 c'è, aggiunta se manca). Poi codice, data/ora e formato, con la **✕** per
   rimuoverlo singolarmente. **Toccando una riga** si apre il
@@ -310,7 +310,7 @@ nel codice:
 | **Data di produzione** | AI `(11)`; se `(11)` manca e il lotto inizia con una data `YYMMDD` seguita da un separatore (es. lotto `260408-0952`), la data viene ricavata da quel prefisso (`08/04/2026`) |
 | **Data di scadenza** | AI `(17)` (use by), es. `281008` → `08/10/2028` |
 | **Lotto** | AI `(10)`; se il prefisso è la data di produzione viene tolto (es. `260408-0952` → lotto `0952`) |
-| **Quantità** (modificabile) | AI `(37)` se presente (es. `35`), altrimenti default `1`: premendo **Salva** viene sostituito il valore dell'AI 37 esistente oppure aggiunto `37<quantità>` in coda (con GS prima di 37 se l'ultimo campo è variabile). Il record in MEMORIA e tutte le trasmissioni successive usano il codice aggiornato; in MEMORIA la quantità compare come numero a sinistra della riga (al posto del vecchio progressivo). Solo per codici GS1. |
+| **Quantità** (modificabile) | **Sempre presente**, anche per codici non GS1. Codici GS1: AI `(37)` se presente, altrimenti default `1`; premendo **Salva** viene sostituito l'AI 37 esistente oppure aggiunto `37<quantità>` in coda. Codici non GS1 (es. `80725497`): valore libero `1..999` (default `1`) salvato nel record; all'**Invia al PC**/`Carica tutti i codici` il codice viene trasmesso ripetuto per la quantità indicata (es. `10` × `80725497`) così il magazzino somma gli articoli senza doverli scansionare 10 volte. In MEMORIA la quantità compare come numero a sinistra della riga. |
 
 - Le date GS1 `YYMMDD` sono mostrate come `GG/MM/AAAA` (anno 20YY; giorno `00` = ultimo giorno del
   mese). Se il codice non contiene nessuno di questi quattro valori il dialogo lo dice.
@@ -318,7 +318,7 @@ nel codice:
   `]d2`/`]Q3`) e il formato **HRI con parentesi** `(01)…(10)…(17)…`.
 - Gli altri AI eventualmente presenti (seriale, paese di origine, prefissi, note sulla cifra di
   controllo, ecc.) vengono riconosciuti internamente da `core/Gs1Parser.java` ma **non** sono mostrati
-  nel dettaglio; fa eccezione la **Quantità (AI 37)**, mostrata e modificabile.
+  nel dettaglio; fa eccezione la **Quantità**, sempre mostrata e modificabile (AI 37 per i codici GS1, valore libero 1..999 per i codici senza AI 37).
 - Esempio (codice della foto): `\x1D 01 00884838023703 17 281008 10 260408-0952` →
   **Codice** `00884838023703`, **Data di produzione** `08/04/2026`, **Data di scadenza** `08/10/2028`,
   **Lotto** `0952`.
@@ -559,7 +559,7 @@ TeraD5100/
 │  │                        TCP loopback, named pipe, porta COM reale)
 │  ├─ build-exe.ps1, app.manifest, app.ico
 ├─ tests/
-│  ├─ EngineTest.java       test JVM del motore (250 asserzioni)
+│  ├─ EngineTest.java       test JVM del motore (264 asserzioni)
 │  ├─ Gs1ParserTest.java    test JVM interpretazione GS1/UDI (44 controlli)
 │  ├─ PhotoClientTest.java  test JVM client HTTP foto TeraD5100 -> CRI Magazzino (7 controlli)
 │  ├─ DecoderTest.java      test JVM BarcodeDecoder + SensitiveScanner + ZXing (30 controlli)
@@ -588,7 +588,7 @@ node tools\serve-apk.mjs --port 8080
 
 ## 7. Test eseguiti
 
-- `tests/EngineTest.java`: **250 asserzioni** sul motore (catalogo, default di fabbrica, tempo reale,
+- `tests/EngineTest.java`: **264 asserzioni** sul motore (catalogo, default di fabbrica, tempo reale,
   memorizzazione, Carica tutti i codici **senza svuotare la memoria**, Cancella/Record totali, rimozione
   di un singolo record (✕), prefisso/suffisso
   con conferma/annullamento/timeout, caratteri nascosti, conversioni, terminatori, Codice ID, GS,

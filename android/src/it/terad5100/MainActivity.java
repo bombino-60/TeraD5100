@@ -754,10 +754,9 @@ public class MainActivity extends Activity implements LinkClient.Listener {
             row.setFocusable(true);
             row.setOnClickListener(v -> showMemoryRecordDialog(index));
 
-            // Il numero a sinistra della riga e' la quantita' di articoli (AI 37, default 1):
-            // toccando la riga si apre il dettaglio dove la quantita' si puo' cambiare.
-            String qtyCode = Gs1Parser.quantity(rec.raw);
-            String qtyText = qtyCode.isEmpty() ? "1" : qtyCode;
+            // Il numero a sinistra della riga e' la quantita' di articoli (AI 37 per GS1, oppure
+            // la quantita' impostata nel dettaglio per i codici senza AI 37; default 1).
+            String qtyText = String.valueOf(TeraEngine.effectiveQuantity(rec));
             TextView qtyView = Ui.mono(this, qtyText, 13.5f, Ui.ORANGE, true);
             qtyView.setGravity(Gravity.CENTER);
             qtyView.setContentDescription("Quantità " + qtyText + " articoli");
@@ -1214,7 +1213,7 @@ public class MainActivity extends Activity implements LinkClient.Listener {
         long timeoutMs = ACK_TIMEOUT_MS;
         if (o.items != null) {
             int chars = 0;
-            for (WireItem w : o.items) chars += w.wire == null ? 0 : w.wire.length();
+            for (WireItem w : o.items) chars += (w.wire == null ? 0 : w.wire.length()) * TeraEngine.transmissionCopies(w);
             timeoutMs = Math.max(ACK_TIMEOUT_MS, 1500L + chars * 12L);
         }
         ui.postDelayed(p.timeout, timeoutMs);
@@ -1231,14 +1230,17 @@ public class MainActivity extends Activity implements LinkClient.Listener {
             m.put("iface", engine.settings.iface);
             List<Object> items = new ArrayList<Object>();
             for (WireItem w : o.items) {
-                Map<String, Object> im = new LinkedHashMap<String, Object>();
-                im.put("format", w.format);
-                im.put("raw", w.raw);
-                im.put("wire", w.wire);
-                im.put("wireHex", TeraEngine.hexBytes(w.wire));
-                im.put("ts", w.time);
-                im.put("label", w.label);
-                items.add(im);
+                int copies = TeraEngine.transmissionCopies(w);
+                for (int c = 0; c < copies; c++) {
+                    Map<String, Object> im = new LinkedHashMap<String, Object>();
+                    im.put("format", w.format);
+                    im.put("raw", w.raw);
+                    im.put("wire", w.wire);
+                    im.put("wireHex", TeraEngine.hexBytes(w.wire));
+                    im.put("ts", w.time);
+                    im.put("label", copies > 1 ? w.label + " (" + (c + 1) + "/" + copies + ")" : w.label);
+                    items.add(im);
+                }
             }
             m.put("items", items);
         } else {
@@ -2367,30 +2369,29 @@ public class MainActivity extends Activity implements LinkClient.Listener {
             box.addView(none, wrapWithTop(dp(4)));
         }
 
-        // Quantità (AI 37): default 1, oppure il valore presente nel codice, modificabile.
-        final EditText qtyEdit;
-        if (parsed.gs1 && !parsed.fields.isEmpty()) {
-            qtyEdit = new EditText(this);
-            qtyEdit.setInputType(InputType.TYPE_CLASS_NUMBER);
-            qtyEdit.setSingleLine(true);
-            qtyEdit.setText(parsed.quantity.isEmpty() ? "1" : parsed.quantity);
-            qtyEdit.setTextColor(Ui.TEXT);
-            qtyEdit.setBackground(Ui.roundedStroke(Ui.PANEL_3, Ui.STROKE, dp(1), dp(9)));
-            qtyEdit.setPadding(dp(10), dp(7), dp(10), dp(7));
-            qtyEdit.setGravity(Gravity.END);
-            qtyEdit.setTextSize(15f);
-            qtyEdit.setContentDescription("Quantità");
-            LinearLayout qrow = Ui.row(this);
-            qrow.setGravity(Gravity.CENTER_VERTICAL);
-            qrow.setPadding(0, dp(10), 0, dp(2));
-            qrow.addView(Ui.text(this, "Quantità", 13f, Ui.MUTED, false), Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            qrow.addView(qtyEdit, Ui.lp(dp(110), LinearLayout.LayoutParams.WRAP_CONTENT));
-            box.addView(qrow);
-            TextView qhint = Ui.text(this, "AI 37 · default 1: sostituita se già presente nel codice, altrimenti aggiunta in coda; usata per l'invio al PC e per «Invia al PC»", 11f, Ui.DIM, false);
-            box.addView(qhint);
-        } else {
-            qtyEdit = null;
-        }
+        // Quantità articoli: AI 37 per codici GS1, valore libero (1..999) per i codici senza AI 37.
+        final boolean isGs1Qty = parsed.gs1 && !parsed.fields.isEmpty();
+        final EditText qtyEdit = new EditText(this);
+        qtyEdit.setInputType(InputType.TYPE_CLASS_NUMBER);
+        qtyEdit.setSingleLine(true);
+        qtyEdit.setText(String.valueOf(TeraEngine.effectiveQuantity(rec)));
+        qtyEdit.setTextColor(Ui.TEXT);
+        qtyEdit.setBackground(Ui.roundedStroke(Ui.PANEL_3, Ui.STROKE, dp(1), dp(9)));
+        qtyEdit.setPadding(dp(10), dp(7), dp(10), dp(7));
+        qtyEdit.setGravity(Gravity.END);
+        qtyEdit.setTextSize(15f);
+        qtyEdit.setContentDescription("Quantità");
+        LinearLayout qrow = Ui.row(this);
+        qrow.setGravity(Gravity.CENTER_VERTICAL);
+        qrow.setPadding(0, dp(10), 0, dp(2));
+        qrow.addView(Ui.text(this, "Quantità", 13f, Ui.MUTED, false), Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        qrow.addView(qtyEdit, Ui.lp(dp(110), LinearLayout.LayoutParams.WRAP_CONTENT));
+        box.addView(qrow);
+        TextView qhint = Ui.text(this, isGs1Qty
+                ? "AI 37 — default 1: sostituita se già presente nel codice, altrimenti aggiunta in coda; usata per l'invio al PC e per «Invia al PC»"
+                : "Quantità articoli (default 1, max 999): per i codici senza AI 37 il codice viene inviato al PC ripetuto per la quantità indicata (es. 10 = 10 articoli uguali).",
+                11f, Ui.DIM, false);
+        box.addView(qhint);
 
         // Foto prodotto: Scatta foto apre la fotocamera; dopo lo scatto mostra l'anteprima con X per rimuoverla.
         addSettingsSection(box, "Foto prodotto");
@@ -2438,24 +2439,36 @@ public class MainActivity extends Activity implements LinkClient.Listener {
                 .setTitle(String.format(Locale.ITALY, "Dettaglio codice · MEMORIA %02d", displayNo))
                 .setView(sv)
                 .setNegativeButton("Chiudi", null);
-        if (qtyEdit != null) {
-            builder.setPositiveButton("Salva", (d, which) -> {
-                int q = 1;
-                try {
-                    q = Integer.parseInt(qtyEdit.getText().toString().trim());
-                } catch (Exception ignored) {
-                }
-                if (q < 1) q = 1;
+        builder.setPositiveButton("Salva", (d, which) -> {
+            int q = 1;
+            try {
+                q = Integer.parseInt(qtyEdit.getText().toString().trim());
+            } catch (Exception ignored) {
+            }
+            if (q < 1) q = 1;
+            if (isGs1Qty) {
                 if (q > 999999) q = 999999;
-                String updated = Gs1Parser.setQuantity(rec.raw, q);
-                if (updated != null && !updated.equals(rec.raw)) {
-                    rec.raw = updated;
+                final String oldRaw = rec.raw == null ? "" : rec.raw;
+                final int oldQty = rec.quantity;
+                String updated = Gs1Parser.setQuantity(oldRaw, q);
+                if (updated == null) updated = oldRaw;
+                rec.raw = updated;
+                rec.quantity = q;
+                if (!oldRaw.equals(updated) || oldQty != rec.quantity) {
                     saveEngine();
                     refreshMemoryCard();
                     feedback.vibrate(15);
                 }
-            });
-        }
+            } else {
+                if (q > 999) q = 999;
+                if (rec.quantity != q) {
+                    rec.quantity = q;
+                    saveEngine();
+                    refreshMemoryCard();
+                    feedback.vibrate(15);
+                }
+            }
+        });
         builder.show();
     }
 

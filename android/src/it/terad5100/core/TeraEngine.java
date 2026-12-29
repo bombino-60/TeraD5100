@@ -40,6 +40,8 @@ public final class TeraEngine {
         public String raw;
         public String format;
         public long time;
+        /** Quantità articoli per codici senza AI 37 (default 1); per i GS1 vale l'AI 37 nel codice. */
+        public int quantity = 1;
     }
 
     public static final class Input {
@@ -60,6 +62,52 @@ public final class TeraEngine {
         public String wire;
         public long time;
         public String label;
+        /** Quantità articoli associata al record (1 se non impostata). */
+        public int quantity = 1;
+    }
+
+    /** true se il codice è GS1/UDI con campi riconosciuti (AI 37 gestito nel codice stesso). */
+    public static boolean isGs1Code(String raw) {
+        Gs1Parser.Result p = Gs1Parser.parse(raw == null ? "" : raw);
+        return p.gs1 && p.fields != null && !p.fields.isEmpty();
+    }
+
+    /**
+     * Copie da trasmettere al PC per un elemento del batch: i codici non GS1 con quantità > 1
+     * vengono ripetuti (fino a 999) così il magazzino somma le righe; per i GS1 la quantità è già
+     * nell'AI 37 del codice e resta una sola riga.
+     */
+    public static int transmissionCopies(WireItem w) {
+        if (w == null || w.quantity <= 1 || isGs1Code(w.raw)) return 1;
+        return Math.max(1, Math.min(999, w.quantity));
+    }
+
+    private static int clampQty(int q) {
+        if (q < 1) return 1;
+        if (q > 999999) return 999999;
+        return q;
+    }
+
+    /**
+     * Quantità effettiva di un record in memoria:
+     * - codice GS1 con AI 37: valore dell'AI 37 (default 1 se assente);
+     * - codice non GS1: quantità impostata nel dettaglio (1..999999, default 1).
+     */
+    public static int effectiveQuantity(Record r) {
+        if (r == null) return 1;
+        String raw = r.raw == null ? "" : r.raw;
+        Gs1Parser.Result p = Gs1Parser.parse(raw);
+        if (p.gs1 && p.fields != null && !p.fields.isEmpty()) {
+            if (p.quantity != null && !p.quantity.trim().isEmpty()) {
+                try {
+                    return clampQty(Integer.parseInt(p.quantity.trim()));
+                } catch (Exception ignored) {
+                    return 1;
+                }
+            }
+            return 1;
+        }
+        return clampQty(r.quantity);
     }
 
     /** Risultato dell'elaborazione di una lettura. */
@@ -120,6 +168,7 @@ public final class TeraEngine {
             rm.put("raw", r.raw);
             rm.put("format", r.format);
             rm.put("time", r.time);
+            rm.put("quantity", effectiveQuantity(r));
             mem.add(rm);
         }
         m.put("memory", mem);
@@ -144,6 +193,7 @@ public final class TeraEngine {
                 while (r.raw.startsWith("\u001d")) r.raw = r.raw.substring(1);
                 r.format = MiniJson.str(rm, "format", "MANUAL");
                 r.time = MiniJson.lng(rm, "time", 0);
+                r.quantity = clampQty(MiniJson.integer(rm, "quantity", 1));
                 if (memory.size() < MEMORY_CAPACITY) memory.add(r);
             }
         }
@@ -480,6 +530,7 @@ public final class TeraEngine {
                     w.format = r.format;
                     w.time = r.time;
                     w.wire = formatWire(r.raw, r.format, r.time);
+                    w.quantity = effectiveQuantity(r);
                     w.label = "Record " + idx + "/" + total;
                     o.items.add(w);
                     idx++;

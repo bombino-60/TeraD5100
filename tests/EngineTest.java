@@ -47,6 +47,7 @@ public final class EngineTest {
         testDefaults();
         testRealtime();
         testStorage();
+        testQuantityNonGs1();
         testPrefixSuffix();
         testHide();
         testConversionAndTerminators();
@@ -199,6 +200,43 @@ public final class EngineTest {
         Outcome d = scan(eng, "DIRETTO", "CODE_128");
         eq("tempo reale dopo storage: in attesa", true, d.awaitingAck);
         eq("tempo reale dopo storage: wire", "DIRETTO\r\n", d.wire);
+    }
+
+    private static void testQuantityNonGs1() {
+        TeraEngine eng = new TeraEngine();
+        scan(eng, "%%SpecCode11", "CODE_128");
+        scan(eng, "80725497", "CODE_128");
+        TeraEngine.Record r = eng.memory.get(0);
+        eq("qty non GS1: default 1", 1, TeraEngine.effectiveQuantity(r));
+        eq("qty non GS1: isGs1 false", false, TeraEngine.isGs1Code(r.raw));
+        r.quantity = 10;
+        eq("qty non GS1: impostata 10", 10, TeraEngine.effectiveQuantity(r));
+        Outcome up = scan(eng, "%%SpecCode16", "CODE_128");
+        eq("qty non GS1: upload 1 elemento", 1, up.items == null ? 0 : up.items.size());
+        eq("qty non GS1: upload quantity 10", 10, up.items.get(0).quantity);
+        eq("qty non GS1: copie trasmesse 10", 10, TeraEngine.transmissionCopies(up.items.get(0)));
+        eq("qty non GS1: wire invariato", "80725497\r\n", up.items.get(0).wire);
+        eng.complete(up, true);
+
+        // persistenza della quantita' non GS1
+        String json = it.terad5100.core.MiniJson.stringify(eng.toMap());
+        TeraEngine e2 = new TeraEngine();
+        e2.fromMap(it.terad5100.core.MiniJson.parseObject(json));
+        eq("qty non GS1: persistenza quantity 10", 10, TeraEngine.effectiveQuantity(e2.memory.get(0)));
+        eq("qty non GS1: riserializza", json, it.terad5100.core.MiniJson.stringify(e2.toMap()));
+
+        // codici GS1 con AI 37: la quantita' resta quella del codice
+        TeraEngine g = new TeraEngine();
+        scan(g, "%%SpecCode11", "CODE_128");
+        scan(g, "01008848380237031728100810260408-0952\u001d374", "DATA_MATRIX");
+        TeraEngine.Record gr = g.memory.get(0);
+        eq("qty GS1: isGs1 true", true, TeraEngine.isGs1Code(gr.raw));
+        eq("qty GS1: AI 37 = 4", 4, TeraEngine.effectiveQuantity(gr));
+        Outcome gup = scan(g, "%%SpecCode16", "CODE_128");
+        eq("qty GS1: upload quantity 4", 4, gup.items.get(0).quantity);
+        eq("qty GS1: copie trasmesse 1 (AI 37)", 1, TeraEngine.transmissionCopies(gup.items.get(0)));
+        eq("qty GS1: upload 1 elemento", 1, gup.items.size());
+        g.complete(gup, true);
     }
 
     private static void testPrefixSuffix() {
