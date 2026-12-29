@@ -1,4 +1,4 @@
-# TeraD5100 — Emulatore del lettore Tera D5100 (app Android + ricevitore USB virtuale Windows)
+# TeraD5100e — Emulatore del lettore Tera D5100 (app Android + ricevitore USB virtuale Windows)
 
 Emulatore completo del lettore **Tera D5100 — 2D Lettore Barcode** basato sul manuale utente
 **TR-UM017-IT-ZQ Ver.02.1.04** (allegato `D1eQw-k4u2L.pdf`, 70 pagine).

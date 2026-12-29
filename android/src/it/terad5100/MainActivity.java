@@ -443,7 +443,7 @@ public class MainActivity extends Activity implements LinkClient.Listener {
         LinearLayout titles = Ui.column(this);
         LinearLayout brand = Ui.row(this);
         brand.addView(Ui.text(this, "Tera", 25f, Ui.ORANGE, true));
-        brand.addView(Ui.text(this, "D5100", 25f, Ui.TEXT, true));
+        brand.addView(Ui.text(this, "D5100e", 25f, Ui.TEXT, true));
         titles.addView(brand);
         titles.addView(Ui.text(this, "Emulatore Tera D5100 · 2D Barcode Reader", 11f, Ui.MUTED, false));
         header.addView(titles, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));

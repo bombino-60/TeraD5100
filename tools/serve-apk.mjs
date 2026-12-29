@@ -53,7 +53,7 @@ function page(req) {
     .map((a) => `<a href="http://${esc(a.address)}:${PORT}/">http://${esc(a.address)}:${PORT}/</a> (${esc(a.name)})`).join(' · ');
   return `<!DOCTYPE html>
 <html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TeraD5100 — Scarica l'app</title>
+<title>TeraD5100e — Scarica l'app</title>
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
@@ -76,7 +76,7 @@ function page(req) {
   a { color: #60a5fa; }
 </style></head>
 <body><main>
-  <h1><span class="t">Tera</span>D5100</h1>
+  <h1><span class="t">Tera</span>D5100e</h1>
   <div class="sub">Emulatore del lettore Tera D5100 — app Android (APK)</div>
 
   <div class="card">
@@ -96,7 +96,7 @@ function page(req) {
       <li>Collega il telefono alla <b>stessa rete Wi-Fi del PC</b> (quella del ricevitore).</li>
       <li>Apri questa pagina dal browser del telefono e tocca <b>Scarica ${APK_NAME}</b>.</li>
       <li>Apri il file scaricato (notifiche o Download); se richiesto, consenti l'installazione da origini sconosciute per il browser.</li>
-      <li>Apri <b>TeraD5100</b> e concedi il permesso <b>Fotocamera</b>.</li>
+      <li>Apri <b>TeraD5100e</b> e concedi il permesso <b>Fotocamera</b>.</li>
       <li>Avvia <code>TeraD5100-Ricevitore.exe</code> sul PC: l'app trova il ricevitore da sola. In alternativa tocca la riga <i>Non collegato</i> e inserisci IP del PC e porta <code>51700</code>.</li>
       <li>Tocca <b>GRILLETTO</b>, inquadra un codice: letto, elaborato e trasmesso al PC (tastiera HID o COM virtuale con <code>%%SpecCodeAE</code>).</li>
     </ol>
@@ -186,6 +186,6 @@ const server = http.createServer((req, res) => {
 
 if (!fs.existsSync(APK)) console.error('ATTENZIONE: APK non trovato in ' + APK);
 server.listen(PORT, '0.0.0.0', () => {
-  console.log('TeraD5100 APK server su porta ' + PORT + ' — APK: ' + APK);
+  console.log('TeraD5100e APK server su porta ' + PORT + ' — APK: ' + APK);
   for (const a of localAddresses()) console.log('  http://' + a.address + ':' + PORT + '/  (' + a.name + ')');
 });
