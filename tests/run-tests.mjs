@@ -54,6 +54,13 @@ ok = run('javac', ['-encoding', 'UTF-8', '-cp', outDir, '-d', outDir, path.join(
 if (ok) ok = run('java', ['-Dfile.encoding=UTF-8', '-cp', outDir, 'Gs1ParserTest'], 'Test interpretazione GS1/UDI (prodotto, lotto, scadenza)');
 if (!ok) process.exit(1);
 
+// 1a-bis) test client HTTP foto verso CRI Magazzino
+ok = run('javac', ['-encoding', 'UTF-8', '-cp', outDir, '-d', outDir,
+  path.join(root, 'android', 'src', 'it', 'terad5100', 'MagazzinoClient.java'),
+  path.join(root, 'tests', 'PhotoClientTest.java')], 'Compilazione test client foto Magazzino');
+if (ok) ok = run('java', ['-Dfile.encoding=UTF-8', '-cp', outDir, 'it.terad5100.PhotoClientTest'], 'Test client foto Magazzino (TeraD5100 -> CRI Magazzino)');
+if (!ok) process.exit(1);
+
 // 1b) test della pipeline fotocamera -> ZXing -> motore con Data Matrix GS1 e QR GS1 generati al volo
 ok = run('javac', ['-encoding', 'UTF-8', '-cp', zxingJar, '-d', outDir, ...coreSources, barcodeDecoder, sensitiveScanner, path.join(root, 'tests', 'DecoderTest.java')], 'Compilazione test decoder (JVM + ZXing)');
 if (ok) ok = run('java', ['-Dfile.encoding=UTF-8', '-cp', outDir + path.delimiter + zxingJar, 'it.terad5100.DecoderTest'], 'Test decoder 2D (Data Matrix GS1, QR GS1, rotazione)');

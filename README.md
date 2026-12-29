@@ -322,9 +322,27 @@ nel codice:
 - Esempio (codice della foto): `\x1D 01 00884838023703 17 281008 10 260408-0952` →
   **Codice** `00884838023703`, **Data di produzione** `08/04/2026`, **Data di scadenza** `08/10/2028`,
   **Lotto** `0952`.
-- Esempio (codice UDI della prima foto): `010800024600685110250241<GS>17300331` →
+- Esempio (codice UDI della prima foto): `010800024600685110250241<GS>17300331` →  
   **Codice** `08000246006851`, **Data di scadenza** `31/03/2030`, **Lotto** `250241` (data di produzione
   non presente).
+
+#### Foto prodotto e invio a CRI Magazzino
+
+Nello stesso dialogo **Dettaglio codice** c'è la sezione **Foto prodotto** con il pulsante **Scatta foto**:
+
+- la foto viene ricavata dal frame corrente del **mirino** (stessa inquadratura, zoom 1,5×, orientamento
+  del preview, JPEG fino a 1280 px lato massimo), quindi non richiede di chiudere il dialogo;
+- l'app cerca il server di **CRI Magazzino** (`Telefono come lettore (Wi-Fi)`): prova l'host del
+  ricevitore sulla porta `48900`, poi la discovery UDP `CRIMAG_LETTORE_DISCOVER_V1` sulla porta `48901`
+  e infine le porte `48900`-`48909`; invia `POST /api/tera-photo` con `{ code, dataUrl, overwrite }`;
+- il PC risolve l'articolo dal codice letto (barcode, codice interno o GS1), salva la foto
+  nell'articolo (fonte `TeraD5100`) e come file **`foto_articoli/<codice rilevato>.jpg`** nella
+  cartella dati di CRI Magazzino (es. `884838023703.jpg`);
+- se l'articolo ha **già una foto**, il server risponde `409 PHOTO_EXISTS` (con codice e descrizione
+  articolo): l'app mostra la conferma **Sovrascrivi** / **Annulla** e invia `overwrite: true` solo dopo
+  conferma; **Annulla** lascia intatta la foto esistente;
+- servono PC con CRI Magazzino aggiornato, sessione sbloccata e server `Telefono come lettore` attivo;
+  se il server non si trova l'app lo segnala nel dialogo senza modificare nulla.
 
 ### 4.2.4 Trasmissione: solo impostazioni del manuale (nessuna normalizzazione)
 
@@ -529,10 +547,11 @@ TeraD5100/
 │  ├─ build-exe.ps1, app.manifest, app.ico
 ├─ tests/
 │  ├─ EngineTest.java       test JVM del motore (250 asserzioni)
-│  ├─ Gs1ParserTest.java    test JVM interpretazione GS1/UDI (25 controlli)
+│  ├─ Gs1ParserTest.java    test JVM interpretazione GS1/UDI (44 controlli)
+│  ├─ PhotoClientTest.java  test JVM client HTTP foto TeraD5100 -> CRI Magazzino (7 controlli)
 │  ├─ DecoderTest.java      test JVM BarcodeDecoder + SensitiveScanner + ZXing (30 controlli)
 │  ├─ receiver-test.mjs     test di integrazione del ricevitore (UDP, handshake, scan, batch, ping, COM virtuale)
-│  └─ run-tests.mjs         esegue tutto (motore + GS1/UDI + decoder + ricevitore)
+│  └─ run-tests.mjs         esegue tutto (motore + GS1/UDI + client foto Magazzino + decoder + ricevitore)
 └─ README.md
 ```
 
@@ -571,6 +590,9 @@ node tools\serve-apk.mjs --port 8080
   (`ART-001`, URL), identificatore `]d2`, **quantità AI 37**: lettura (35), sostituzione (35→2),
   aggiunta in coda a HRI `(37)1`, dopo campo fisso (`374`) e dopo campo variabile (`GS+371`), codice
   non GS1 invariato.
+- `tests/PhotoClientTest.java` (MagazzinoClient, JVM con finto server HTTP): **7 controlli** — ping del
+  server `cri-magazzino`, invio foto (`code`, `dataUrl`, `overwrite`), risposta `409 PHOTO_EXISTS` con
+  dati articolo per la conferma, sovrascrittura con `overwrite: true`, parsing di `fileName`.
 - `tests/DecoderTest.java` (BarcodeDecoder + SensitiveScanner + ZXing, JVM): **30 controlli** con codici
   2D generati al volo — Data Matrix GS1 (diritto e con frame ruotato), Data Matrix con separatore GS,
   Data Matrix disabilitato (ignorato), QR GS1 (diritto e ruotato), punti `ResultPoint` per il riquadro di
