@@ -212,7 +212,6 @@ public final class EngineTest {
         eq("qty non GS1: isGs1 false", false, TeraEngine.isGs1Code(r.raw));
         eq("descrizione: default vuota", "", r.description);
         r.quantity = 10;
-        r.description = "Contenitore blu 250 g";
         eq("qty non GS1: impostata 10", 10, TeraEngine.effectiveQuantity(r));
         Outcome up = scan(eng, "%%SpecCode16", "CODE_128");
         eq("qty non GS1: upload 1 elemento", 1, up.items == null ? 0 : up.items.size());
@@ -220,6 +219,7 @@ public final class EngineTest {
         eq("qty non GS1: copie trasmesse 10", 10, TeraEngine.transmissionCopies(up.items.get(0)));
         eq("qty non GS1: wire invariato", "80725497\r\n", up.items.get(0).wire);
         eng.complete(up, true);
+        r.description = "Contenitore blu 250 g";
 
         // persistenza della quantita' non GS1
         String json = it.terad5100.core.MiniJson.stringify(eng.toMap());
@@ -252,7 +252,7 @@ public final class EngineTest {
         Outcome s1 = scan(eng, c1, "DATA_MATRIX");
         eq("desc code: 1 record", 1, eng.memory.size());
         eq("desc code: raw senza marcatore", "010570748002336307290506101001362025", eng.memory.get(0).raw);
-        eq("desc code: wire senza marcatore", "010570748002336307290506101001362025\r\n", s1.wire);
+        eq("desc code: wire con descrizione fra ** **", "010570748002336307290506101001362025**cammello a colori**\r\n", s1.wire);
         eq("desc code: cammello a colori", "cammello a colori", eng.recordDescription(eng.memory.get(0)));
         scan(eng, c2, "DATA_MATRIX");
         eq("desc code: raw 2 pulito", c3, eng.memory.get(1).raw);
@@ -262,6 +262,11 @@ public final class EngineTest {
         eq("desc code: terzo senza descrizione raw", c3, eng.memory.get(2).raw);
         eq("desc code: terzo mantiene corallo", "corallo", eng.recordDescription(eng.memory.get(2)));
         eq("desc code: productKey uguale per stesso GTIN", TeraEngine.productKey(c1), TeraEngine.productKey(c3));
+        Outcome upDesc = scan(eng, "%%SpecCode16", "CODE_128");
+        eq("desc code: invio al PC 3 record", 3, upDesc.items == null ? 0 : upDesc.items.size());
+        eq("desc code: invio al PC accoda **corallo** al terzo codice", c3 + "**corallo**\r\n", upDesc.items.get(2).wire);
+        eq("desc code: invio al PC accoda **corallo** anche al primo", "010570748002336307290506101001362025**corallo**\r\n", upDesc.items.get(0).wire);
+        eng.complete(upDesc, true);
 
         String json = it.terad5100.core.MiniJson.stringify(eng.toMap());
         TeraEngine e2 = new TeraEngine();
@@ -279,7 +284,7 @@ public final class EngineTest {
         // Tempo reale: il marcatore viene tolto dal codice trasmesso e la descrizione resta per il prodotto
         TeraEngine rt = new TeraEngine();
         Outcome r = scan(rt, "872183**test desc**", "CODE_128");
-        eq("desc realtime: wire pulito", "872183\r\n", r.wire);
+        eq("desc realtime: wire con descrizione", "872183**test desc**\r\n", r.wire);
         scan(rt, "%%SpecCode11", "CODE_128");
         scan(rt, "872183", "CODE_128");
         eq("desc realtime: descrizione mantenuta", "test desc", rt.recordDescription(rt.memory.get(0)));

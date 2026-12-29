@@ -168,6 +168,34 @@ public final class TeraEngine {
         }
     }
 
+    /** Descrizione del prodotto ricavata dal codice letto (vuota se non impostata). */
+    public String descriptionForRaw(String raw) {
+        String key = productKey(raw);
+        if (productDescriptions.containsKey(key)) {
+            String d = productDescriptions.get(key);
+            return d == null ? "" : d;
+        }
+        return "";
+    }
+
+    /**
+     * Formatta il codice per la trasmissione al PC e, se il prodotto ha una descrizione,
+     * la accoda fra doppi asterischi prima del terminatore (es. 80725497**cammello a colori**\r\n):
+     * cosi' il programma ricevente (CRI Magazzino) capisce a quale articolo si riferisce.
+     */
+    public String formatWireWithDescription(String raw, String fmt, long timeMs, String description) {
+        String base = formatWire(raw, fmt, timeMs);
+        String desc = description == null ? "" : description.trim();
+        if (desc.length() > 200) desc = desc.substring(0, 200);
+        if (desc.isEmpty()) return base;
+        String marker = "**" + desc + "**";
+        String term = terminatorWire();
+        if (!term.isEmpty() && base.endsWith(term)) {
+            return base.substring(0, base.length() - term.length()) + marker + term;
+        }
+        return base + marker;
+    }
+
     public static int effectiveQuantity(Record r) {
         if (r == null) return 1;
         String raw = r.raw == null ? "" : r.raw;
@@ -541,7 +569,7 @@ public final class TeraEngine {
             o.ledFlashes = 1;
             o.vibrate = settings.vibration;
             o.stored = true;
-            o.wire = formatWire(raw, fmt, now);
+            o.wire = formatWireWithDescription(raw, fmt, now, descriptionForRaw(raw));
             o.records = memory.size();
             o.message = "Modalita' di memorizzazione: codice salvato nella memoria flash (" + memory.size() + " record). Breve bip da basso ad alto, LED verde 1 volta. Verra' trasmesso al PC con «Carica tutti i codici».";
             return o;
@@ -550,7 +578,7 @@ public final class TeraEngine {
         // Tempo reale: il codice va trasmesso subito al ricevitore.
         Outcome o = baseOutcome("data", ST_PENDING, raw, fmt, now);
         o.group = "Tempo reale";
-        o.wire = formatWire(raw, fmt, now);
+        o.wire = formatWireWithDescription(raw, fmt, now, descriptionForRaw(raw));
         o.awaitingAck = true;
         o.records = memory.size();
         o.message = "Trasmissione al PC in corso…";
@@ -656,7 +684,7 @@ public final class TeraEngine {
                     w.raw = r.raw;
                     w.format = r.format;
                     w.time = r.time;
-                    w.wire = formatWire(r.raw, r.format, r.time);
+                    w.wire = formatWireWithDescription(r.raw, r.format, r.time, recordDescription(r));
                     w.quantity = effectiveQuantity(r);
                     w.label = "Record " + idx + "/" + total;
                     o.items.add(w);
