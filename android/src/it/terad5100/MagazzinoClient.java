@@ -35,7 +35,8 @@ final class MagazzinoClient {
     static final String APP_ID = "cri-magazzino";
 
     private static final int CONNECT_TIMEOUT_MS = 1200;
-    private static final int READ_TIMEOUT_MS = 6000;
+    private static final int PING_CONNECT_TIMEOUT_MS = 400;
+    private static final int PING_READ_TIMEOUT_MS = 700;
     private static final int UPLOAD_READ_TIMEOUT_MS = 20000;
 
     private MagazzinoClient() {
@@ -97,8 +98,8 @@ final class MagazzinoClient {
         try {
             URL url = new URL("http://" + host + ":" + port + "/api/ping");
             conn = (HttpURLConnection) url.openConnection();
-            conn.setConnectTimeout(600);
-            conn.setReadTimeout(900);
+            conn.setConnectTimeout(PING_CONNECT_TIMEOUT_MS);
+            conn.setReadTimeout(PING_READ_TIMEOUT_MS);
             conn.setRequestMethod("GET");
             conn.setUseCaches(false);
             conn.setRequestProperty("Accept", "application/json");
@@ -148,7 +149,7 @@ final class MagazzinoClient {
                 } catch (Exception ignored) {
                 }
             }
-            long end = System.currentTimeMillis() + 1400;
+            long end = System.currentTimeMillis() + 900;
             Map<String, Server> uniq = new LinkedHashMap<String, Server>();
             byte[] buf = new byte[1024];
             while (System.currentTimeMillis() < end) {

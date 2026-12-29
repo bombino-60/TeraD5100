@@ -7,17 +7,12 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.ImageFormat;
-import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Typeface;
-import android.graphics.YuvImage;
 import android.hardware.Camera;
 import android.os.Bundle;
 import android.os.Handler;
@@ -26,7 +21,6 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.text.InputType;
 import android.text.TextUtils;
-import android.util.Base64;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.Surface;
@@ -42,7 +36,6 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -84,6 +77,7 @@ public class MainActivity extends Activity implements LinkClient.Listener {
     private static final int LED_IDLE = 0xFF1F6F5A;
     private static final int REQ_CAMERA_MAIN = 62;
     private static final int REQ_ADV_SCAN = 101;
+    private static final int REQ_PRODUCT_PHOTO = 81;
 
     private final TeraEngine engine = new TeraEngine();
     private LinkClient link;
@@ -221,14 +215,10 @@ public class MainActivity extends Activity implements LinkClient.Listener {
     private float[] lockPoints;       // coppie (x,y) normalizzate rispetto al preview mostrato
     private Runnable lockCommit;
 
-    // Foto prodotto dal mirino, inviata a CRI Magazzino dal dettaglio MEMORIA.
-    private volatile boolean photoCaptureRequested = false;
-    private volatile PhotoCaptureCallback photoCaptureCallback;
-
-    private interface PhotoCaptureCallback {
-        void onCaptured(String dataUrl);
-        void onError(String message);
-    }
+    // Foto prodotto: ProductPhotoActivity restituisce il JPEG; poi invio a CRI Magazzino o salvataggio locale.
+    private String pendingPhotoRaw = "";
+    private TextView pendingPhotoBtn;
+    private TextView pendingPhotoStatus;
 
     // dialogo connessione
     private AlertDialog connDialog;
@@ -887,6 +877,10 @@ public class MainActivity extends Activity implements LinkClient.Listener {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_PRODUCT_PHOTO) {
+            handleProductPhotoResult(resultCode, data);
+            return;
+        }
         if (requestCode != REQ_ADV_SCAN) return;
         advancedScanning = false;
         if (resultCode == RESULT_OK && data != null) {
@@ -895,6 +889,45 @@ public class MainActivity extends Activity implements LinkClient.Listener {
             if (code != null && !code.trim().isEmpty()) {
                 onScanResult(code, fmt == null ? "" : fmt);
             }
+        }
+    }
+
+    private void handleProductPhotoResult(int resultCode, Intent data) {
+        final TextView btn = pendingPhotoBtn;
+        final TextView status = pendingPhotoStatus;
+        final String raw = pendingPhotoRaw == null ? "" : pendingPhotoRaw;
+        pendingPhotoBtn = null;
+        pendingPhotoStatus = null;
+        pendingPhotoRaw = "";
+        if (resultCode != RESULT_OK || data == null) {
+            if (btn != null) setPhotoButtonBusy(btn, false, "Scatta foto");
+            if (status != null) {
+                status.setTextColor(Ui.MUTED);
+                status.setText("Scatto foto annullato.");
+            }
+            return;
+        }
+        final String dataUrl = data.getStringExtra(ProductPhotoActivity.EXTRA_DATA_URL);
+        if (dataUrl == null || dataUrl.isEmpty()) {
+            if (btn != null) setPhotoButtonBusy(btn, false, "Scatta foto");
+            if (status != null) {
+                status.setTextColor(Ui.RED);
+                status.setText("Foto non riuscita: immagine mancante.");
+            }
+            return;
+        }
+        if (btn != null) setPhotoButtonBusy(btn, true, "Invio foto...");
+        if (status != null) {
+            status.setTextColor(Ui.MUTED);
+            status.setText("Foto acquisita...");
+        }
+        if ("storage".equals(engine.settings.mode)) {
+            // Modalita' memorizzazione: la foto resta sul telefono in locale.
+            if (status != null) status.setText("Memorizzazione: salvataggio foto in locale...");
+            saveProductPhotoLocally(raw, dataUrl, btn, status, "Memorizzazione: ");
+        } else {
+            if (status != null) status.setText("Invio foto a CRI Magazzino...");
+            uploadProductPhoto(raw, dataUrl, false, btn, status);
         }
     }
 
@@ -1639,26 +1672,6 @@ public class MainActivity extends Activity implements LinkClient.Listener {
         public void onPreviewFrame(byte[] data, Camera cam) {
             if (data == null) return;
             try {
-                // Foto prodotto: usa il frame corrente del mirino (stessa inquadratura e zoom 1,5x).
-                if (photoCaptureRequested) {
-                    photoCaptureRequested = false;
-                    final PhotoCaptureCallback cb = photoCaptureCallback;
-                    if (cb != null && previewW > 0 && previewH > 0) {
-                        final byte[] frame = data.clone();
-                        final int fw = previewW;
-                        final int fh = previewH;
-                        final int fdisp = previewDisplayOrientation;
-                        Thread pt = new Thread(() -> {
-                            try {
-                                cb.onCaptured(encodePreviewFrameJpeg(frame, fw, fh, fdisp));
-                            } catch (Exception e) {
-                                cb.onError(e.getMessage() == null ? "codifica non riuscita" : e.getMessage());
-                            }
-                        }, "terad5100-photo");
-                        pt.setDaemon(true);
-                        pt.start();
-                    }
-                }
                 if (previewActive && scanActive && !lockPending && !lockShown && cam != null && previewW > 0 && previewH > 0) {
                     long now = SystemClock.elapsedRealtime();
                     if (now - lastFocusAt >= 3000L) {
@@ -2328,7 +2341,7 @@ public class MainActivity extends Activity implements LinkClient.Listener {
         addSettingsSection(box, "Foto prodotto");
         final TextView photoBtn = Ui.button(this, "Scatta foto", Ui.ORANGE, 0xFFFFFFFF);
         photoBtn.setContentDescription("Scatta una foto del prodotto e inviala al magazzino");
-        final TextView photoStatus = Ui.text(this, "La foto viene inviata a CRI Magazzino e salvata nell'articolo. Se l'articolo ha gia' una foto, chiede conferma prima di sostituirla.", 11f, Ui.DIM, false);
+        final TextView photoStatus = Ui.text(this, "La foto viene inviata a CRI Magazzino e salvata nell'articolo. In modalita' memorizzazione o offline viene salvata sul telefono (Pictures/TeraD5100). Se l'articolo ha gia' una foto, chiede conferma prima di sostituirla.", 11f, Ui.DIM, false);
         photoBtn.setOnClickListener(v -> startProductPhotoCapture(rec, photoBtn, photoStatus));
         box.addView(photoBtn, wrapWithTop(dp(4)));
         box.addView(photoStatus, wrapWithTop(dp(6)));
@@ -2368,60 +2381,40 @@ public class MainActivity extends Activity implements LinkClient.Listener {
     }
 
     private void startProductPhotoCapture(final TeraEngine.Record rec, final TextView btn, final TextView status) {
-        if (photoCaptureCallback != null) return;
         if (!hasCameraPermission()) {
             requireCameraPermission();
             status.setTextColor(Ui.RED);
             status.setText("Consenti l'accesso alla fotocamera per scattare la foto.");
             return;
         }
-        if (previewCamera == null || previewHandler == null || !previewActive) {
-            status.setTextColor(Ui.RED);
-            status.setText("Fotocamera non pronta: attendi un istante e riprova.");
-            return;
-        }
-        photoCaptureCallback = new PhotoCaptureCallback() {
-            @Override
-            public void onCaptured(final String dataUrl) {
-                runOnUiThread(() -> {
-                    if (isFinishing() || isDestroyed()) {
-                        photoCaptureCallback = null;
-                        return;
-                    }
-                    status.setTextColor(Ui.MUTED);
-                    status.setText("Foto acquisita: invio al magazzino...");
-                    uploadProductPhoto(rec, dataUrl, false, btn, status);
-                });
-            }
-
-            @Override
-            public void onError(final String message) {
-                runOnUiThread(() -> finishProductPhoto(btn, status, false, "Foto non riuscita: " + message));
-            }
-        };
-        setPhotoButtonBusy(btn, true, "Scatto...");
+        pendingPhotoRaw = rec.raw == null ? "" : rec.raw;
+        pendingPhotoBtn = btn;
+        pendingPhotoStatus = status;
+        setPhotoButtonBusy(btn, true, "Apertura fotocamera...");
         status.setTextColor(Ui.MUTED);
-        status.setText("Scatto foto in corso: inquadra il prodotto nel mirino.");
-        photoCaptureRequested = true;
+        status.setText("Apertura fotocamera...");
+        // Rilascia subito la fotocamera del mirino prima di aprire la schermata foto.
+        stopPreviewCamera(true);
+        Intent i = new Intent(this, ProductPhotoActivity.class);
+        i.putExtra(ProductPhotoActivity.EXTRA_CODE, Gs1Parser.parse(pendingPhotoRaw).gtin);
+        startActivityForResult(i, REQ_PRODUCT_PHOTO);
     }
 
-    private void uploadProductPhoto(final TeraEngine.Record rec, final String dataUrl, final boolean overwrite, final TextView btn, final TextView status) {
-        final String rawCode = rec.raw == null ? "" : rec.raw;
+    private void uploadProductPhoto(final String rawCode, final String dataUrl, final boolean overwrite, final TextView btn, final TextView status) {
         new Thread(() -> {
             String hint = !connectedHost.isEmpty() ? connectedHost : host;
             final MagazzinoClient.Server srv = MagazzinoClient.findServer(hint);
             if (srv == null) {
-                runOnUiThread(() -> finishProductPhoto(btn, status, false,
-                        "Magazzino non raggiungibile: verifica la Wi-Fi e attiva \"Telefono come lettore\" in CRI Magazzino sul PC."));
+                runOnUiThread(() -> {
+                    if (status != null) status.setText("Magazzino non raggiungibile: salvataggio foto in locale...");
+                    saveProductPhotoLocally(rawCode, dataUrl, btn, status, "Offline: ");
+                });
                 return;
             }
             final MagazzinoClient.UploadResult res = MagazzinoClient.uploadPhoto(srv, rawCode, dataUrl, overwrite);
             if (res.status == 409 && "PHOTO_EXISTS".equals(res.code)) {
                 runOnUiThread(() -> {
-                    if (isFinishing() || isDestroyed()) {
-                        photoCaptureCallback = null;
-                        return;
-                    }
+                    if (isFinishing() || isDestroyed()) return;
                     String who = ((res.itemCode.isEmpty() ? "" : res.itemCode + " - ") + res.itemDescription).trim();
                     String msg = (who.isEmpty() ? "L'articolo" : "Il prodotto " + who)
                             + " ha gia' una foto in magazzino.\n\nVuoi sovrascriverla con questa nuova foto?";
@@ -2431,11 +2424,19 @@ public class MainActivity extends Activity implements LinkClient.Listener {
                             .setPositiveButton("Sovrascrivi", (d, w) -> {
                                 status.setTextColor(Ui.MUTED);
                                 status.setText("Sovrascrittura foto in corso...");
-                                uploadProductPhoto(rec, dataUrl, true, btn, status);
+                                uploadProductPhoto(rawCode, dataUrl, true, btn, status);
                             })
                             .setNegativeButton("Annulla", (d, w) -> finishProductPhoto(btn, status, false,
                                     "Foto non inviata: la foto esistente in magazzino non e' stata modificata."))
                             .show();
+                });
+                return;
+            }
+            if (res.status == 0 || (res.status == 423 && "SESSION_LOCKED".equals(res.code))) {
+                // Offline o PC non disponibile: la foto non va persa, si salva sul telefono.
+                runOnUiThread(() -> {
+                    if (status != null) status.setText("Magazzino non disponibile: salvataggio foto in locale...");
+                    saveProductPhotoLocally(rawCode, dataUrl, btn, status, "Offline: ");
                 });
                 return;
             }
@@ -2460,51 +2461,32 @@ public class MainActivity extends Activity implements LinkClient.Listener {
         }, "terad5100-photo-upload").start();
     }
 
+    private void saveProductPhotoLocally(final String rawCode, final String dataUrl, final TextView btn, final TextView status, final String prefix) {
+        new Thread(() -> {
+            try {
+                final String path = PhotoStore.saveLocal(MainActivity.this, rawCode, dataUrl);
+                runOnUiThread(() -> {
+                    String msg = prefix + "foto salvata in locale: " + path;
+                    finishProductPhoto(btn, status, true, msg + ".");
+                    feedback.vibrate(18);
+                    try {
+                        Toast.makeText(MainActivity.this, msg, Toast.LENGTH_LONG).show();
+                    } catch (Exception ignored) {
+                    }
+                });
+            } catch (Exception e) {
+                final String err = e.getMessage() == null ? "errore sconosciuto" : e.getMessage();
+                runOnUiThread(() -> finishProductPhoto(btn, status, false, "Salvataggio locale non riuscito: " + err));
+            }
+        }, "terad5100-photo-local").start();
+    }
+
     private void finishProductPhoto(TextView btn, TextView status, boolean success, String message) {
-        photoCaptureCallback = null;
         if (btn != null) setPhotoButtonBusy(btn, false, "Scatta foto");
         if (status != null) {
             status.setTextColor(success ? Ui.GREEN : Ui.RED);
             status.setText(message);
         }
-    }
-
-    /** Converte il frame NV21 del mirino in JPEG (ruotato come il preview, max 1280 px) come data URL. */
-    private static String encodePreviewFrameJpeg(byte[] nv21, int w, int h, int rotation) throws IOException {
-        YuvImage yuv = new YuvImage(nv21, ImageFormat.NV21, w, h, null);
-        ByteArrayOutputStream raw = new ByteArrayOutputStream();
-        if (!yuv.compressToJpeg(new Rect(0, 0, w, h), 85, raw)) throw new IOException("codifica anteprima non riuscita");
-        byte[] jpeg0 = raw.toByteArray();
-        Bitmap bmp = BitmapFactory.decodeByteArray(jpeg0, 0, jpeg0.length);
-        if (bmp == null) throw new IOException("immagine non valida");
-        int rot = ((rotation % 360) + 360) % 360;
-        if (rot != 0) {
-            Matrix m = new Matrix();
-            m.postRotate(rot);
-            Bitmap rb = Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
-            if (rb != bmp) {
-                bmp.recycle();
-                bmp = rb;
-            }
-        }
-        int maxSide = Math.max(bmp.getWidth(), bmp.getHeight());
-        if (maxSide > 1280) {
-            float scale = 1280f / maxSide;
-            Bitmap sb = Bitmap.createScaledBitmap(bmp,
-                    Math.max(1, Math.round(bmp.getWidth() * scale)),
-                    Math.max(1, Math.round(bmp.getHeight() * scale)), true);
-            if (sb != bmp) {
-                bmp.recycle();
-                bmp = sb;
-            }
-        }
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        if (!bmp.compress(Bitmap.CompressFormat.JPEG, 85, out)) {
-            bmp.recycle();
-            throw new IOException("compressione JPEG non riuscita");
-        }
-        bmp.recycle();
-        return "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
     }
 
     /** Riga etichetta/valore del dettaglio MEMORIA; restituisce 1 se il valore era presente, 0 se no. */
