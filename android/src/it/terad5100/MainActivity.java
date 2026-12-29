@@ -209,6 +209,7 @@ public class MainActivity extends Activity implements LinkClient.Listener {
     private int zoomValue = 0;
     private boolean torchSupported = false;
     private boolean torchOn = false;
+    private TextView torchButton;
     private TextView previewState;
 
     // Aggancio del codice: quando ZXing riconosce un codice si mostra per un attimo il riquadro
@@ -516,6 +517,19 @@ public class MainActivity extends Activity implements LinkClient.Listener {
         FrameLayout.LayoutParams pslp = new FrameLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         pslp.setMargins(0, dp(8), 0, 0);
         previewBox.addView(previewState, pslp);
+
+        // Pulsante anteriore Luce: accende/spegne la torcia manualmente, indipendentemente dalla scansione.
+        torchButton = Ui.text(this, "Luce OFF", 11.5f, Ui.DIM, true);
+        torchButton.setGravity(Gravity.CENTER);
+        torchButton.setPadding(dp(11), dp(6), dp(11), dp(6));
+        torchButton.setBackground(Ui.roundedStroke(0xCC0B1322, 0x553A4A6A, dp(1), dp(16)));
+        torchButton.setClickable(true);
+        torchButton.setFocusable(true);
+        torchButton.setContentDescription("Luce spenta");
+        torchButton.setOnClickListener(v -> toggleTorchFromUi());
+        FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+        tlp.setMargins(0, dp(8), dp(8), 0);
+        previewBox.addView(torchButton, tlp);
         previewCard.addView(previewBox);
         LinearLayout.LayoutParams pcLp = Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         pcLp.setMargins(0, dp(12), 0, dp(8));
@@ -660,6 +674,7 @@ public class MainActivity extends Activity implements LinkClient.Listener {
         refreshMemoryCard();
         refreshHistoryCard();
         refreshConnUi();
+        refreshTorchUi();
     }
 
     private void updateLedBase() {
@@ -1011,7 +1026,6 @@ public class MainActivity extends Activity implements LinkClient.Listener {
             cancelLock();
             scanActive = false;
             decoder = null;
-            if (previewHandler != null) previewHandler.post(() -> setTorchOnThread(false));
             refreshScanUi();
             return;
         }
@@ -1022,7 +1036,6 @@ public class MainActivity extends Activity implements LinkClient.Listener {
         scanActive = true;
         lastFocusAt = 0;
         if (previewHandler != null) {
-            previewHandler.post(() -> setTorchOnThread(true));
             previewHandler.post(this::triggerAutoFocus);
         }
         feedback.vibrate(15);
@@ -1041,6 +1054,51 @@ public class MainActivity extends Activity implements LinkClient.Listener {
         if (previewOverlay != null) previewOverlay.invalidate();
     }
 
+    /** Pulsante anteriore Luce: accende/spegne manualmente la torcia. */
+    private void toggleTorchFromUi() {
+        if (!hasCameraPermission()) {
+            requireCameraPermission();
+            return;
+        }
+        if (previewCamera == null) {
+            showPreviewNote("Fotocamera non ancora pronta.\nTocca qui per riprovare.");
+            if (previewActive) startPreviewCamera();
+            return;
+        }
+        if (!torchSupported) {
+            Toast.makeText(this, "Luce non disponibile su questo dispositivo.", Toast.LENGTH_SHORT).show();
+            refreshTorchUi();
+            return;
+        }
+        if (previewHandler != null) {
+            previewHandler.post(() -> {
+                boolean next = !torchOn;
+                setTorchOnThread(next);
+                runOnUiThread(this::refreshTorchUi);
+            });
+            feedback.vibrate(10);
+        }
+    }
+
+    /** Aggiorna testo/colore del pulsante Luce in base allo stato della torcia. */
+    private void refreshTorchUi() {
+        if (torchButton == null) return;
+        boolean on = torchSupported && torchOn;
+        torchButton.setText(on ? "Luce ON" : "Luce OFF");
+        torchButton.setContentDescription(on ? "Luce accesa" : "Luce spenta");
+        if (torchSupported) {
+            torchButton.setTextColor(on ? 0xFF0A1020 : Ui.AMBER);
+            torchButton.setBackground(on
+                    ? Ui.rounded(0xFFF5B841, dp(16))
+                    : Ui.roundedStroke(0xCC0B1322, 0x80F5B841, dp(1), dp(16)));
+            torchButton.setAlpha(1f);
+        } else {
+            torchButton.setTextColor(Ui.DIM);
+            torchButton.setBackground(Ui.roundedStroke(0xCC0B1322, 0x553A4A6A, dp(1), dp(16)));
+            torchButton.setAlpha(0.62f);
+        }
+    }
+
     /** Accende/spegne la torcia sulla stessa fotocamera (eseguito sul thread della fotocamera). */
     private void setTorchOnThread(boolean on) {
         Camera c = previewCamera;
@@ -1052,6 +1110,7 @@ public class MainActivity extends Activity implements LinkClient.Listener {
             p.setFlashMode(on ? Camera.Parameters.FLASH_MODE_TORCH : Camera.Parameters.FLASH_MODE_OFF);
             c.setParameters(p);
             torchOn = on;
+            android.util.Log.d("TeraD5100", on ? "Torcia accesa" : "Torcia spenta");
         } catch (Exception e) {
             android.util.Log.w("TeraD5100", "Torcia non disponibile: " + e.getMessage());
         }
@@ -1172,7 +1231,6 @@ public class MainActivity extends Activity implements LinkClient.Listener {
         lockPoints = null;
         scanActive = false;
         decoder = null;
-        if (previewHandler != null) previewHandler.post(() -> setTorchOnThread(false));
         refreshScanUi();
         onScanResult(code, format);
     }
@@ -1646,6 +1704,7 @@ public class MainActivity extends Activity implements LinkClient.Listener {
             c.startPreview();
             runOnUiThread(() -> {
                 if (previewNote != null) previewNote.setVisibility(View.GONE);
+                refreshTorchUi();
             });
         } catch (Exception e) {
             if (previewCamera == c) previewCamera = null;
@@ -1688,6 +1747,7 @@ public class MainActivity extends Activity implements LinkClient.Listener {
         Camera c = previewCamera;
         previewCamera = null;
         torchOn = false;
+        runOnUiThread(this::refreshTorchUi);
         if (c != null) {
             try {
                 c.setPreviewCallbackWithBuffer(null);

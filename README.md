@@ -119,9 +119,9 @@ Disposizione (dall'alto in basso), pensata per inquadrare prima e leggere al toc
 - **GRILLETTO** (piccolo, **sotto** il mirino): attiva/disattiva la **scansione sulla stessa fotocamera
   del mirino** — nessuna riapertura, quindi **stesso preview, stesso zoom e stessa inquadratura** tra
   posizionamento e lettura. Quando la scansione è attiva compaiono la pillola ambra
-  «● SCANSIONE ATTIVA — inquadra il codice» e la linea di scansione animata; **la torcia si accende
-  automaticamente durante la scansione** (se supportata dalla fotocamera) e si spegne appena la lettura
-  finisce o viene annullata; i frame vengono decodificati
+  «● SCANSIONE ATTIVA — inquadra il codice» e la linea di scansione animata; **la torcia non si accende più automaticamente**: si comanda dal pulsante anteriore
+  **Luce ON / Luce OFF** in alto a destra nel mirino (se supportata dalla fotocamera) e resta
+  nello stato scelto anche avviando o terminando la scansione; i frame vengono decodificati
   con ZXing: 3 frame su 4 usano la rotazione primaria calcolata da `displayOrientation`, ogni 4° frame
   prova una delle altre 3 rotazioni come ripiego; formati lenti (PDF417, MaxiCode, GS1 DataBar, Aztec)
   ogni 3 frame; **Data Matrix inclinati**: se il simbolo non viene rilevato, ogni 3 frame la luminanza
