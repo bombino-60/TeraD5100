@@ -95,6 +95,79 @@ public final class TeraEngine {
      * - codice GS1 con AI 37: valore dell'AI 37 (default 1 se assente);
      * - codice non GS1: quantità impostata nel dettaglio (1..999999, default 1).
      */
+    /** Risultato dell'estrazione del testo fra doppi asterischi (descrizione articolo) dal codice. */
+    public static final class DescriptionParse {
+        public final String code;
+        public final String description;
+
+        DescriptionParse(String code, String description) {
+            this.code = code;
+            this.description = description;
+        }
+    }
+
+    /**
+     * Estrae dal codice il testo fra doppi asterischi (es. 80725497**cammello a colori**):
+     * restituisce il codice senza il marcatore e la descrizione (max 200 caratteri, ultima trovata).
+     * Senza coppia **...** chiusa il codice resta invariato e la descrizione e' vuota.
+     */
+    public static DescriptionParse parseEmbeddedDescription(String input) {
+        String src = input == null ? "" : input;
+        StringBuilder code = new StringBuilder();
+        String desc = "";
+        int i = 0;
+        while (i < src.length()) {
+            int start = src.indexOf("**", i);
+            if (start < 0) {
+                code.append(src.substring(i));
+                break;
+            }
+            int end = src.indexOf("**", start + 2);
+            if (end < 0) {
+                code.append(src.substring(i));
+                break;
+            }
+            code.append(src, i, start);
+            String inner = src.substring(start + 2, end).trim();
+            if (!inner.isEmpty()) {
+                desc = inner.length() > 200 ? inner.substring(0, 200) : inner;
+            }
+            i = end + 2;
+        }
+        return new DescriptionParse(code.toString(), desc);
+    }
+
+    /** Chiave prodotto per la descrizione: GTIN per i codici GS1, altrimenti il codice letto. */
+    public static String productKey(String raw) {
+        String clean = parseEmbeddedDescription(raw == null ? "" : raw).code;
+        Gs1Parser.Result p = Gs1Parser.parse(clean);
+        if (p.gs1 && p.gtin != null && !p.gtin.trim().isEmpty()) return "GTIN:" + p.gtin.trim();
+        return clean.trim();
+    }
+
+    /** Descrizione dell'articolo per un record: quella del prodotto (condivisa), altrimenti il campo del record. */
+    public String recordDescription(Record r) {
+        if (r == null) return "";
+        String key = productKey(r.raw);
+        if (productDescriptions.containsKey(key)) {
+            String d = productDescriptions.get(key);
+            return d == null ? "" : d;
+        }
+        return r.description == null ? "" : r.description;
+    }
+
+    /** Imposta la descrizione per il prodotto del record (aggiorna tutti i record dello stesso prodotto). */
+    public void setDescription(Record r, String descInput) {
+        if (r == null) return;
+        String desc = descInput == null ? "" : descInput.trim();
+        if (desc.length() > 200) desc = desc.substring(0, 200);
+        String key = productKey(r.raw);
+        productDescriptions.put(key, desc);
+        for (Record rec : memory) {
+            if (key.equals(productKey(rec.raw))) rec.description = desc;
+        }
+    }
+
     public static int effectiveQuantity(Record r) {
         if (r == null) return 1;
         String raw = r.raw == null ? "" : r.raw;
@@ -152,6 +225,8 @@ public final class TeraEngine {
 
     public Settings settings = new Settings();
     public final List<Record> memory = new ArrayList<Record>();
+    /** Descrizioni articolo per prodotto (chiave GTIN per GS1, codice letto per gli altri), persistenti. */
+    public final Map<String, String> productDescriptions = new LinkedHashMap<String, String>();
     public int battery = 100;
     public int scans = 0;
     public boolean pairingActive = false;
@@ -177,6 +252,11 @@ public final class TeraEngine {
         m.put("memory", mem);
         m.put("battery", battery);
         m.put("scans", scans);
+        Map<String, Object> descMap = new LinkedHashMap<String, Object>();
+        for (Map.Entry<String, String> e : productDescriptions.entrySet()) {
+            descMap.put(e.getKey(), e.getValue() == null ? "" : e.getValue());
+        }
+        m.put("descriptions", descMap);
         return m;
     }
 
@@ -205,6 +285,17 @@ public final class TeraEngine {
         }
         battery = Math.max(0, Math.min(100, MiniJson.integer(m, "battery", 100)));
         scans = Math.max(0, MiniJson.integer(m, "scans", 0));
+        productDescriptions.clear();
+        Map<String, Object> descMap = MiniJson.obj(m, "descriptions");
+        if (descMap != null) {
+            for (Map.Entry<String, Object> e : descMap.entrySet()) {
+                String val = e.getValue() == null ? "" : String.valueOf(e.getValue()).trim();
+                if (val.length() > 200) val = val.substring(0, 200);
+                productDescriptions.put(String.valueOf(e.getKey()), val);
+            }
+        }
+        // Le descrizioni salvate nei singoli record (versioni precedenti) restano come ripiego
+        // in recordDescription() finche' il prodotto non ha una descrizione in productDescriptions.
         pending = null;
         pairingActive = false;
     }
@@ -229,7 +320,18 @@ public final class TeraEngine {
     /** Rimuove dalla memoria flash il record in posizione index (azione dell'interfaccia dell'emulatore). */
     public boolean removeRecord(int index) {
         if (index < 0 || index >= memory.size()) return false;
-        memory.remove(index);
+        Record removed = memory.remove(index);
+        if (removed != null) {
+            String key = productKey(removed.raw);
+            boolean stillUsed = false;
+            for (Record r : memory) {
+                if (key.equals(productKey(r.raw))) {
+                    stillUsed = true;
+                    break;
+                }
+            }
+            if (!stillUsed) productDescriptions.remove(key);
+        }
         return true;
     }
 
@@ -250,6 +352,11 @@ public final class TeraEngine {
         // Nessun a capo intermedio: eventuali CR/LF dentro il codice vengono tolti; il terminatore
         // impostato (LF & CR di default) manda a capo una sola volta al termine di ogni lettura.
         raw = raw.replace("\r", "").replace("\n", "");
+        // Descrizione articolo fra doppi asterischi (es. 80725497**cammello a colori**):
+        // il marcatore viene tolto dal codice, il testo diventa la descrizione del prodotto.
+        DescriptionParse dp = parseEmbeddedDescription(raw);
+        raw = dp.code;
+        String embeddedDesc = dp.description;
         String fmt = in.format == null || in.format.isEmpty() ? "MANUAL" : in.format;
         String trimmed = raw.trim();
         String key = trimmed.toUpperCase(Locale.ROOT);
@@ -264,15 +371,15 @@ public final class TeraEngine {
         }
 
         if (pending != null && ("prefix".equals(pending.kind) || "suffix".equals(pending.kind))) {
-            return handlePrefixSuffix(raw, fmt, key, appendixVal, now);
+            return handlePrefixSuffix(raw, fmt, key, appendixVal, now, embeddedDesc);
         }
         if (pending != null && ("hide_first".equals(pending.kind) || "hide_last".equals(pending.kind))) {
-            return handleHide(raw, fmt, key, appendixVal, now);
+            return handleHide(raw, fmt, key, appendixVal, now, embeddedDesc);
         }
-        return processNormal(raw, fmt, key, appendixVal, now);
+        return processNormal(raw, fmt, key, appendixVal, now, embeddedDesc);
     }
 
-    private Outcome handlePrefixSuffix(String raw, String fmt, String key, int appendixVal, long now) {
+    private Outcome handlePrefixSuffix(String raw, String fmt, String key, int appendixVal, long now, String embeddedDesc) {
         boolean isPrefix = "prefix".equals(pending.kind);
         String cmdName = isPrefix ? "Add Prefix" : "Add Suffix";
         if (appendixVal >= 1 && appendixVal <= 127) {
@@ -320,12 +427,12 @@ public final class TeraEngine {
         else settings.suffix = "";
         pending = null;
         String note = "Configurazione " + (isPrefix ? "del prefisso" : "del suffisso") + " cancellata (codice normale senza caratteri dell'Appendice). ";
-        Outcome o = processNormal(raw, fmt, key, appendixVal, now);
+        Outcome o = processNormal(raw, fmt, key, appendixVal, now, embeddedDesc);
         o.message = note + o.message;
         return o;
     }
 
-    private Outcome handleHide(String raw, String fmt, String key, int appendixVal, long now) {
+    private Outcome handleHide(String raw, String fmt, String key, int appendixVal, long now, String embeddedDesc) {
         boolean first = "hide_first".equals(pending.kind);
         boolean isA0 = "%%SPECCODEA0".equals(key);
         boolean isA1 = "%%SPECCODEA1".equals(key);
@@ -370,12 +477,12 @@ public final class TeraEngine {
         else settings.hideLast = 0;
         pending = null;
         String note = "Impostazione «nascondi " + (first ? "primi" : "ultimi") + " caratteri» azzerata (nessuna cifra selezionata). ";
-        Outcome o = processNormal(raw, fmt, key, appendixVal, now);
+        Outcome o = processNormal(raw, fmt, key, appendixVal, now, embeddedDesc);
         o.message = note + o.message;
         return o;
     }
 
-    private Outcome processNormal(String raw, String fmt, String key, int appendixVal, long now) {
+    private Outcome processNormal(String raw, String fmt, String key, int appendixVal, long now, String embeddedDesc) {
         CommandCatalog.Entry e = CommandCatalog.find(key);
         if (e != null) return execute(e, raw, fmt, now);
 
@@ -399,6 +506,16 @@ public final class TeraEngine {
             return o;
         }
 
+        // Descrizione articolo dal marcatore **...**: aggiorna il prodotto (sovrascrive la precedente);
+        // se il codice non specifica alcuna descrizione resta quella gia' salvata per il prodotto.
+        if (embeddedDesc != null && !embeddedDesc.isEmpty()) {
+            String pkey = productKey(raw);
+            productDescriptions.put(pkey, embeddedDesc);
+            for (Record mr : memory) {
+                if (pkey.equals(productKey(mr.raw))) mr.description = embeddedDesc;
+            }
+        }
+
         if ("storage".equals(settings.mode)) {
             if (memory.size() >= MEMORY_CAPACITY) {
                 Outcome o = baseOutcome("data", ST_MEMORY_FULL, raw, fmt, now);
@@ -412,6 +529,10 @@ public final class TeraEngine {
             r.raw = raw;
             r.format = fmt;
             r.time = now;
+            String pkey = productKey(raw);
+            r.description = productDescriptions.containsKey(pkey)
+                    ? (productDescriptions.get(pkey) == null ? "" : productDescriptions.get(pkey))
+                    : "";
             memory.add(r);
             countScan();
             Outcome o = baseOutcome("stored", ST_STORED, raw, fmt, now);
@@ -548,6 +669,7 @@ public final class TeraEngine {
             case "clear_memory": {
                 int n = memory.size();
                 memory.clear();
+                productDescriptions.clear();
                 o.beep = "config";
                 o.ledFlashes = 2;
                 o.records = 0;

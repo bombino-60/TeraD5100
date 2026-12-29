@@ -48,6 +48,7 @@ public final class EngineTest {
         testRealtime();
         testStorage();
         testQuantityNonGs1();
+        testDescriptionFromCode();
         testPrefixSuffix();
         testHide();
         testConversionAndTerminators();
@@ -240,6 +241,48 @@ public final class EngineTest {
         eq("qty GS1: copie trasmesse 1 (AI 37)", 1, TeraEngine.transmissionCopies(gup.items.get(0)));
         eq("qty GS1: upload 1 elemento", 1, gup.items.size());
         g.complete(gup, true);
+    }
+
+    private static void testDescriptionFromCode() {
+        String c1 = "010570748002336307290506101001362025**cammello a colori**";
+        String c2 = "010570748002336317290530101001362025**corallo**";
+        String c3 = "010570748002336317290530101001362025";
+        TeraEngine eng = new TeraEngine();
+        scan(eng, "%%SpecCode11", "CODE_128");
+        Outcome s1 = scan(eng, c1, "DATA_MATRIX");
+        eq("desc code: 1 record", 1, eng.memory.size());
+        eq("desc code: raw senza marcatore", "010570748002336307290506101001362025", eng.memory.get(0).raw);
+        eq("desc code: wire senza marcatore", "010570748002336307290506101001362025\r\n", s1.wire);
+        eq("desc code: cammello a colori", "cammello a colori", eng.recordDescription(eng.memory.get(0)));
+        scan(eng, c2, "DATA_MATRIX");
+        eq("desc code: raw 2 pulito", c3, eng.memory.get(1).raw);
+        eq("desc code: corallo", "corallo", eng.recordDescription(eng.memory.get(1)));
+        eq("desc code: corallo sostituisce anche sul primo record", "corallo", eng.recordDescription(eng.memory.get(0)));
+        scan(eng, c3, "DATA_MATRIX");
+        eq("desc code: terzo senza descrizione raw", c3, eng.memory.get(2).raw);
+        eq("desc code: terzo mantiene corallo", "corallo", eng.recordDescription(eng.memory.get(2)));
+        eq("desc code: productKey uguale per stesso GTIN", TeraEngine.productKey(c1), TeraEngine.productKey(c3));
+
+        String json = it.terad5100.core.MiniJson.stringify(eng.toMap());
+        TeraEngine e2 = new TeraEngine();
+        e2.fromMap(it.terad5100.core.MiniJson.parseObject(json));
+        eq("desc code: persistenza corallo", "corallo", e2.recordDescription(e2.memory.get(2)));
+        eq("desc code: riserializza", json, it.terad5100.core.MiniJson.stringify(e2.toMap()));
+
+        eng.setDescription(eng.memory.get(2), "nuova descrizione");
+        eq("desc code: modifica manuale condivisa sul prodotto", "nuova descrizione", eng.recordDescription(eng.memory.get(0)));
+
+        scan(eng, "%%SpecCode18", "CODE_128");
+        scan(eng, c3, "DATA_MATRIX");
+        eq("desc code: dopo clear memoria la vecchia descrizione non resta", "", eng.recordDescription(eng.memory.get(0)));
+
+        // Tempo reale: il marcatore viene tolto dal codice trasmesso e la descrizione resta per il prodotto
+        TeraEngine rt = new TeraEngine();
+        Outcome r = scan(rt, "872183**test desc**", "CODE_128");
+        eq("desc realtime: wire pulito", "872183\r\n", r.wire);
+        scan(rt, "%%SpecCode11", "CODE_128");
+        scan(rt, "872183", "CODE_128");
+        eq("desc realtime: descrizione mantenuta", "test desc", rt.recordDescription(rt.memory.get(0)));
     }
 
     private static void testPrefixSuffix() {

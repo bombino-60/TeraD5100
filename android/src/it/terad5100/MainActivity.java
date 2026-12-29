@@ -768,8 +768,9 @@ public class MainActivity extends Activity implements LinkClient.Listener {
             raw.setSingleLine(true);
             raw.setEllipsize(TextUtils.TruncateAt.END);
             texts.addView(raw);
-            if (rec.description != null && !rec.description.trim().isEmpty()) {
-                TextView desc = Ui.text(this, rec.description.trim(), 12.5f, Ui.TEXT, false);
+            String recDesc = engine.recordDescription(rec);
+            if (!recDesc.trim().isEmpty()) {
+                TextView desc = Ui.text(this, recDesc.trim(), 12.5f, Ui.TEXT, false);
                 desc.setSingleLine(true);
                 desc.setEllipsize(TextUtils.TruncateAt.END);
                 texts.addView(desc);
@@ -2407,7 +2408,7 @@ public class MainActivity extends Activity implements LinkClient.Listener {
         descEdit.setSingleLine(true);
         descEdit.setFilters(new InputFilter[]{new InputFilter.LengthFilter(200)});
         descEdit.setHint("Descrizione articolo");
-        descEdit.setText(rec.description == null ? "" : rec.description);
+        descEdit.setText(engine.recordDescription(rec));
         descEdit.setTextColor(Ui.TEXT);
         descEdit.setHintTextColor(Ui.DIM);
         descEdit.setBackground(Ui.roundedStroke(Ui.PANEL_3, Ui.STROKE, dp(1), dp(9)));
@@ -2490,9 +2491,9 @@ public class MainActivity extends Activity implements LinkClient.Listener {
             }
             String newDesc = descEdit.getText().toString().trim();
             if (newDesc.length() > 200) newDesc = newDesc.substring(0, 200);
-            String oldDesc = rec.description == null ? "" : rec.description;
+            String oldDesc = engine.recordDescription(rec);
             if (!newDesc.equals(oldDesc)) {
-                rec.description = newDesc;
+                engine.setDescription(rec, newDesc);
                 changed = true;
             }
             if (changed) {
