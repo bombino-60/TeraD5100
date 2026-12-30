@@ -331,7 +331,7 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(8)
             } else {
-                ForEach(Array(model.records.enumerated()).reversed(), id: \.element.id) { _, rec in
+                ForEach(Array(model.records.reversed())) { rec in
                     HStack(spacing: 8) {
                         Text("\(model.engine.effectiveQuantity(rec))")
                             .font(.system(size: 13.5, weight: .bold, design: .monospaced))
