@@ -12,6 +12,7 @@ import android.provider.MediaStore;
 import android.util.Base64;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -42,6 +43,39 @@ final class PhotoStore {
     /** File interno della foto prodotto mostrata nel dettaglio codice (o null se non scattata). */
     static File internalFile(Context ctx, String rawCode) {
         return new File(new File(ctx.getFilesDir(), "foto_prodotto"), PhotoEncoder.fileNameForCode(rawCode));
+    }
+
+    /** Data URL JPEG della copia interna della foto prodotto, o null se non presente. */
+    static String internalDataUrl(Context ctx, String rawCode) {
+        File f = internalFile(ctx, rawCode);
+        if (!f.exists() || f.length() < 32 || f.length() > 4 * 1024 * 1024) return null;
+        FileInputStream fis = null;
+        try {
+            byte[] bytes = new byte[(int) f.length()];
+            fis = new FileInputStream(f);
+            int off = 0;
+            while (off < bytes.length) {
+                int n = fis.read(bytes, off, bytes.length - off);
+                if (n < 0) break;
+                off += n;
+            }
+            if (off < 32) return null;
+            if (off != bytes.length) {
+                byte[] cut = new byte[off];
+                System.arraycopy(bytes, 0, cut, 0, off);
+                bytes = cut;
+            }
+            return "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP);
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (fis != null) {
+                try {
+                    fis.close();
+                } catch (Exception ignored) {
+                }
+            }
+        }
     }
 
     static void saveInternal(Context ctx, String rawCode, String dataUrl) throws IOException {

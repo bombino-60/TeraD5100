@@ -1323,6 +1323,11 @@ public class MainActivity extends Activity implements LinkClient.Listener {
     }
 
     private void finishOutcome(Outcome o, boolean success) {
+        int codesSent = 0;
+        boolean isUpload = success && o.items != null;
+        if (isUpload) {
+            for (WireItem w : o.items) codesSent += TeraEngine.transmissionCopies(w);
+        }
         engine.complete(o, success);
         saveEngine();
         last = buildLastRead(o);
@@ -1330,6 +1335,8 @@ public class MainActivity extends Activity implements LinkClient.Listener {
         addHistory(last);
         refreshAll();
         applyFeedback(o);
+        // Dopo "Invia al PC"/"Carica tutti i codici" (ACK ricevuto) invia anche le foto associate in MEMORIA.
+        if (isUpload) startBatchPhotoSync(codesSent);
     }
 
     private LastRead buildLastRead(Outcome o) {
@@ -2645,16 +2652,8 @@ public class MainActivity extends Activity implements LinkClient.Listener {
     private void uploadProductPhoto(final String rawCode, final String dataUrl, final boolean overwrite, final PhotoSection section) {
         new Thread(() -> {
             String hint = !connectedHost.isEmpty() ? connectedHost : host;
-            final MagazzinoClient.Server srv = MagazzinoClient.findServer(hint);
-            if (srv == null) {
-                runOnUiThread(() -> {
-                    if (section.status != null) section.status.setText("Magazzino non raggiungibile: salvataggio foto in locale...");
-                    saveProductPhotoLocally(rawCode, dataUrl, section, "Offline: ");
-                });
-                return;
-            }
-            final MagazzinoClient.UploadResult res = MagazzinoClient.uploadPhoto(srv, rawCode, dataUrl, overwrite);
-            if (res.status == 409 && "PHOTO_EXISTS".equals(res.code)) {
+            final PhotoSender.Result res = PhotoSender.send(hint, rawCode, dataUrl, overwrite);
+            if (res.status == PhotoSender.Status.PHOTO_EXISTS) {
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     String who = ((res.itemCode.isEmpty() ? "" : res.itemCode + " - ") + res.itemDescription).trim();
@@ -2664,8 +2663,10 @@ public class MainActivity extends Activity implements LinkClient.Listener {
                             .setTitle("Foto gia' presente")
                             .setMessage(msg)
                             .setPositiveButton("Sovrascrivi", (d, w) -> {
-                                section.status.setTextColor(Ui.MUTED);
-                                section.status.setText("Sovrascrittura foto in corso...");
+                                if (section.status != null) {
+                                    section.status.setTextColor(Ui.MUTED);
+                                    section.status.setText("Sovrascrittura foto in corso...");
+                                }
                                 uploadProductPhoto(rawCode, dataUrl, true, section);
                             })
                             .setNegativeButton("Annulla", (d, w) -> finishProductPhoto(section, false,
@@ -2674,7 +2675,7 @@ public class MainActivity extends Activity implements LinkClient.Listener {
                 });
                 return;
             }
-            if (res.status == 0 || (res.status == 423 && "SESSION_LOCKED".equals(res.code))) {
+            if (res.status == PhotoSender.Status.UNAVAILABLE) {
                 // Offline o PC non disponibile: la foto non va persa, si salva sul telefono.
                 runOnUiThread(() -> {
                     if (section.status != null) section.status.setText("Magazzino non disponibile: salvataggio foto in locale...");
@@ -2683,7 +2684,7 @@ public class MainActivity extends Activity implements LinkClient.Listener {
                 return;
             }
             runOnUiThread(() -> {
-                if (res.ok) {
+                if (res.status == PhotoSender.Status.OK) {
                     String msg = res.overwritten ? "Foto sostituita nel magazzino" : "Foto inviata al magazzino";
                     if (!res.itemCode.isEmpty()) {
                         msg += " per " + res.itemCode + (res.itemDescription.isEmpty() ? "" : " - " + res.itemDescription);
@@ -2731,6 +2732,165 @@ public class MainActivity extends Activity implements LinkClient.Listener {
             section.status.setTextColor(success ? Ui.GREEN : Ui.RED);
             section.status.setText(message);
         }
+    }
+
+    /* ==================== invio foto dopo "Invia al PC" / "Carica tutti i codici" ==================== */
+
+    private static final class BatchConflict {
+        final PhotoSender.LocalPhoto photo;
+        final PhotoSender.Result firstResult;
+
+        BatchConflict(PhotoSender.LocalPhoto photo, PhotoSender.Result firstResult) {
+            this.photo = photo;
+            this.firstResult = firstResult;
+        }
+    }
+
+    private static final class BatchProgress {
+        final int total;
+        int sent;
+        int overwritten;
+        int alreadyPresent;
+        int notSent;
+        final List<String> details = new ArrayList<String>();
+        String note = "";
+
+        BatchProgress(int total) {
+            this.total = total;
+        }
+    }
+
+    /** Dopo il buon esito di "Invia al PC" invia a CRI Magazzino le foto dei codici in MEMORIA. */
+    private void startBatchPhotoSync(final int codesSent) {
+        final List<PhotoSender.LocalPhoto> photos = PhotoSender.collectMemoryPhotos(
+                this, new ArrayList<TeraEngine.Record>(engine.memory));
+        if (photos.isEmpty()) return;
+        new Thread(() -> {
+            String hint = !connectedHost.isEmpty() ? connectedHost : host;
+            final MagazzinoClient.Server srv = PhotoSender.findServer(hint);
+            final BatchProgress progress = new BatchProgress(photos.size());
+            if (srv == null) {
+                progress.notSent = photos.size();
+                progress.note = "Magazzino non raggiungibile: le foto restano sul telefono.";
+                runOnUiThread(() -> showBatchSummary(codesSent, progress));
+                return;
+            }
+            final List<BatchConflict> conflicts = new ArrayList<BatchConflict>();
+            boolean stop = false;
+            for (PhotoSender.LocalPhoto ph : photos) {
+                if (stop) {
+                    progress.notSent++;
+                    continue;
+                }
+                PhotoSender.Result r = PhotoSender.sendToServer(srv, ph.rawCode, ph.dataUrl, false);
+                if (r.status == PhotoSender.Status.OK) {
+                    progress.sent++;
+                } else if (r.status == PhotoSender.Status.PHOTO_EXISTS) {
+                    conflicts.add(new BatchConflict(ph, r));
+                } else if (r.status == PhotoSender.Status.ITEM_NOT_FOUND) {
+                    progress.notSent++;
+                    progress.details.add(ph.fileName + ": articolo non trovato in Magazzino");
+                } else if (r.status == PhotoSender.Status.UNAVAILABLE) {
+                    progress.notSent++;
+                    progress.note = r.message;
+                    stop = true;
+                } else {
+                    progress.notSent++;
+                    progress.details.add(ph.fileName + ": " + r.message);
+                }
+            }
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (!conflicts.isEmpty()) {
+                    showBatchConflictsDialog(codesSent, progress, conflicts, srv);
+                } else {
+                    showBatchSummary(codesSent, progress);
+                }
+            });
+        }, "terad5100-photo-batch").start();
+    }
+
+    /** Una sola conferma per tutte le foto gia' presenti in Magazzino. */
+    private void showBatchConflictsDialog(final int codesSent, final BatchProgress progress,
+                                          final List<BatchConflict> conflicts, final MagazzinoClient.Server srv) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(conflicts.size() == 1
+                ? "1 articolo ha gia' una foto in magazzino:"
+                : conflicts.size() + " articoli hanno gia' una foto in magazzino:");
+        int shown = Math.min(8, conflicts.size());
+        for (int i = 0; i < shown; i++) {
+            BatchConflict c = conflicts.get(i);
+            String label = !c.firstResult.itemCode.isEmpty() ? c.firstResult.itemCode : c.photo.fileName;
+            if (!c.firstResult.itemDescription.isEmpty()) label += " - " + c.firstResult.itemDescription;
+            sb.append("\n\u2022 ").append(label);
+        }
+        if (conflicts.size() > shown) sb.append("\n\u2022 e altri ").append(conflicts.size() - shown);
+        sb.append("\n\nVuoi sovrascriverle tutte con le nuove foto?");
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Foto gia' presenti")
+                .setMessage(sb.toString())
+                .setPositiveButton("Sovrascrivi tutte", (d, w) -> startBatchOverwrite(codesSent, progress, conflicts, srv))
+                .setNegativeButton("Mantieni esistenti", (d, w) -> {
+                    progress.alreadyPresent += conflicts.size();
+                    showBatchSummary(codesSent, progress);
+                })
+                .show();
+    }
+
+    private void startBatchOverwrite(final int codesSent, final BatchProgress progress,
+                                     final List<BatchConflict> conflicts, final MagazzinoClient.Server srv) {
+        new Thread(() -> {
+            boolean stop = false;
+            for (BatchConflict c : conflicts) {
+                if (stop) {
+                    progress.notSent++;
+                    continue;
+                }
+                PhotoSender.Result r = PhotoSender.sendToServer(srv, c.photo.rawCode, c.photo.dataUrl, true);
+                if (r.status == PhotoSender.Status.OK) {
+                    progress.sent++;
+                    progress.overwritten++;
+                } else if (r.status == PhotoSender.Status.PHOTO_EXISTS) {
+                    progress.alreadyPresent++;
+                } else if (r.status == PhotoSender.Status.ITEM_NOT_FOUND) {
+                    progress.notSent++;
+                    progress.details.add(c.photo.fileName + ": articolo non trovato in Magazzino");
+                } else if (r.status == PhotoSender.Status.UNAVAILABLE) {
+                    progress.notSent++;
+                    progress.note = r.message;
+                    stop = true;
+                } else {
+                    progress.notSent++;
+                    progress.details.add(c.photo.fileName + ": " + r.message);
+                }
+            }
+            runOnUiThread(() -> showBatchSummary(codesSent, progress));
+        }, "terad5100-photo-overwrite").start();
+    }
+
+    private void showBatchSummary(int codesSent, BatchProgress p) {
+        if (isFinishing() || isDestroyed()) return;
+        StringBuilder sb = new StringBuilder();
+        sb.append("Codici inviati al PC: ").append(codesSent).append("\n");
+        sb.append("Foto inviate: ").append(p.sent);
+        if (p.overwritten > 0) sb.append(" (sostituite: ").append(p.overwritten).append(")");
+        sb.append("\n");
+        sb.append("Foto gia' presenti (non sostituite): ").append(p.alreadyPresent).append("\n");
+        sb.append("Foto non inviate: ").append(p.notSent);
+        if (p.note != null && !p.note.isEmpty()) sb.append("\n").append(p.note);
+        if (!p.details.isEmpty()) {
+            sb.append("\n\nDettagli:");
+            int max = Math.min(8, p.details.size());
+            for (int i = 0; i < max; i++) sb.append("\n\u2022 ").append(p.details.get(i));
+            if (p.details.size() > max) sb.append("\n\u2022 e altri ").append(p.details.size() - max);
+        }
+        if (p.notSent > 0) sb.append("\n\nLe foto non inviate restano sul telefono.");
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Invio al PC completato")
+                .setMessage(sb.toString())
+                .setPositiveButton("OK", null)
+                .show();
+        if (p.sent > 0) feedback.vibrate(18);
     }
 
     /** Riga etichetta/valore del dettaglio MEMORIA; restituisce 1 se il valore era presente, 0 se no. */

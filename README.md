@@ -350,6 +350,12 @@ Nello stesso dialogo **Dettaglio codice** c'è la sezione **Foto prodotto** con 
 - se l'articolo ha **già una foto**, il server risponde `409 PHOTO_EXISTS` (con codice e descrizione
   articolo): l'app mostra la conferma **Sovrascrivi** / **Annulla** e invia `overwrite: true` solo dopo
   conferma; **Annulla** lascia intatta la foto esistente;
+- con **Invia al PC / Carica tutti i codici**: dopo l'ACK dei codici al ricevitore, l'app invia a CRI Magazzino
+  le foto dei record in MEMORIA (una per file foto, deduplicate) dallo stesso punto unico PhotoSender usato
+  dall'invio singolo; se alcune hanno gia' una foto chiede una sola conferma **Sovrascrivi tutte / Mantieni
+  esistenti**; al termine mostra il riepilogo (codici inviati, foto inviate/sostituite, gia' presenti, non
+  inviate). Le foto non inviate e quelle inviate restano sul telefono finche' non premi Cancella memoria o la X;
+  404/423/offline non cancellano nulla;
 - in **modalità Memorizzazione** oppure **offline** (Magazzino non raggiungibile, PC bloccato o rete
   assente) la foto viene salvata in locale sul telefono in **`Pictures/TeraD5100/<codice>.jpg`**
   (nome dal codice rilevato: GTIN GS1 se presente, altrimenti il codice letto), sovrascrivendo il file
