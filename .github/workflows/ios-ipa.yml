@@ -1,4 +1,4 @@
-name: Build iOS IPA (unsigned)
+﻿name: Build iOS IPA (unsigned)
 
 on:
   workflow_dispatch:
@@ -11,7 +11,7 @@ on:
 
 jobs:
   build-ios:
-    runs-on: macos-14
+    runs-on: macos-latest
     permissions:
       contents: write
     steps:
