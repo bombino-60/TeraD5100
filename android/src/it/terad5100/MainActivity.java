@@ -2431,17 +2431,17 @@ public class MainActivity extends Activity implements LinkClient.Listener {
         rawTv.setBackground(Ui.roundedStroke(Ui.PANEL_3, 0x00000000, dp(1), dp(9)));
         box.addView(rawTv, wrapWithTop(dp(4)));
 
-        // Codice e data di produzione letti dal codice; lotto e scadenza sono sempre modificabili
-        // (facoltativi) per completare i codici che non li contengono (es. EAN/UPC).
-        addSettingsSection(box, "Lotto e data di scadenza");
-        int shown = 0;
-        shown += addDetailRow(box, "Codice", parsed.gtin);
-        shown += addDetailRow(box, "Data di produzione", parsed.productionDate);
+        // Lotto e date sempre modificabili (facoltativi) per completare i codici che non li contengono.
+        addSettingsSection(box, "Lotto e date");
+        addDetailRow(box, "Codice", parsed.gtin);
         final String parsedLot = parsed.lot == null ? "" : parsed.lot.trim();
         String parsedExpiryTmp = dateDisplayToIso(parsed.expiryDate);
         final String parsedExpiryIso = parsedExpiryTmp == null ? "" : parsedExpiryTmp;
+        String parsedProdTmp = dateDisplayToIso(parsed.productionDate);
+        final String parsedProductionIso = parsedProdTmp == null ? "" : parsedProdTmp;
         String initialLot = rec.lotCode != null && !rec.lotCode.trim().isEmpty() ? rec.lotCode.trim() : parsedLot;
         String initialExpiryIso = rec.expiryDate != null && !rec.expiryDate.trim().isEmpty() ? rec.expiryDate.trim() : parsedExpiryIso;
+        String initialProductionIso = rec.productionDate != null && !rec.productionDate.trim().isEmpty() ? rec.productionDate.trim() : parsedProductionIso;
 
         final EditText lotEdit = new EditText(this);
         lotEdit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
@@ -2452,7 +2452,7 @@ public class MainActivity extends Activity implements LinkClient.Listener {
         lotEdit.setTextColor(Ui.TEXT);
         lotEdit.setHintTextColor(Ui.DIM);
         lotEdit.setBackground(Ui.roundedStroke(Ui.PANEL_3, Ui.STROKE, dp(1), dp(9)));
-        lotEdit.setPadding(dp(10), dp(7), dp(10), dp(7));
+        lotEdit.setPadding(dp(10), dp(7), dp(10), dp(6));
         lotEdit.setTextSize(15f);
         lotEdit.setContentDescription("Lotto");
         LinearLayout lotRow = Ui.row(this);
@@ -2460,6 +2460,25 @@ public class MainActivity extends Activity implements LinkClient.Listener {
         lotRow.addView(Ui.text(this, "Lotto", 13f, Ui.MUTED, false), Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         lotRow.addView(lotEdit, Ui.lp(dp(170), LinearLayout.LayoutParams.WRAP_CONTENT));
         box.addView(lotRow);
+
+        final EditText prodEdit = new EditText(this);
+        prodEdit.setInputType(InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_DATE);
+        prodEdit.setSingleLine(true);
+        prodEdit.setFilters(new InputFilter[]{new InputFilter.LengthFilter(10)});
+        prodEdit.setHint("GG/MM/AAAA");
+        prodEdit.setText(dateIsoToDisplay(initialProductionIso));
+        prodEdit.setTextColor(Ui.TEXT);
+        prodEdit.setHintTextColor(Ui.DIM);
+        prodEdit.setBackground(Ui.roundedStroke(Ui.PANEL_3, Ui.STROKE, dp(1), dp(9)));
+        prodEdit.setPadding(dp(10), dp(6), dp(10), dp(6));
+        prodEdit.setGravity(Gravity.END);
+        prodEdit.setTextSize(15f);
+        prodEdit.setContentDescription("Data di produzione");
+        LinearLayout prodRow = Ui.row(this);
+        prodRow.setPadding(0, dp(5), 0, dp(2));
+        prodRow.addView(Ui.text(this, "Data di produzione", 13f, Ui.MUTED, false), Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        prodRow.addView(prodEdit, Ui.lp(dp(150), LinearLayout.LayoutParams.WRAP_CONTENT));
+        box.addView(prodRow);
 
         final EditText expiryEdit = new EditText(this);
         expiryEdit.setInputType(InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_DATE);
@@ -2470,17 +2489,17 @@ public class MainActivity extends Activity implements LinkClient.Listener {
         expiryEdit.setTextColor(Ui.TEXT);
         expiryEdit.setHintTextColor(Ui.DIM);
         expiryEdit.setBackground(Ui.roundedStroke(Ui.PANEL_3, Ui.STROKE, dp(1), dp(9)));
-        expiryEdit.setPadding(dp(10), dp(7), dp(10), dp(7));
+        expiryEdit.setPadding(dp(10), dp(6), dp(10), dp(6));
         expiryEdit.setGravity(Gravity.END);
         expiryEdit.setTextSize(15f);
         expiryEdit.setContentDescription("Data di scadenza");
         LinearLayout expRow = Ui.row(this);
-        expRow.setPadding(0, dp(6), 0, dp(2));
+        expRow.setPadding(0, dp(5), 0, dp(2));
         expRow.addView(Ui.text(this, "Data di scadenza", 13f, Ui.MUTED, false), Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         expRow.addView(expiryEdit, Ui.lp(dp(150), LinearLayout.LayoutParams.WRAP_CONTENT));
         box.addView(expRow);
 
-        TextView lotHint = Ui.text(this, "Lotto e data di scadenza sono facoltativi: se il codice non li contiene puoi inserirli. Vengono inviati a CRI Magazzino; se il lotto esiste gia' in Magazzino vengono usati i dati del lotto gia' presenti.", 11f, Ui.DIM, false);
+        TextView lotHint = Ui.text(this, "Facoltativi · inviati a Magazzino (lotto esistente: dati in archivio).", 11f, Ui.DIM, false);
         box.addView(lotHint, wrapWithTop(dp(4)));
 
         // Quantità articoli: AI 37 per codici GS1, valore libero (1..999) per i codici senza AI 37.
@@ -2502,8 +2521,8 @@ public class MainActivity extends Activity implements LinkClient.Listener {
         qrow.addView(qtyEdit, Ui.lp(dp(110), LinearLayout.LayoutParams.WRAP_CONTENT));
         box.addView(qrow);
         TextView qhint = Ui.text(this, isGs1Qty
-                ? "AI 37 — default 1: sostituita se già presente nel codice, altrimenti aggiunta in coda; usata per l'invio al PC e per «Invia al PC»"
-                : "Quantità articoli (default 1, max 999): per i codici senza AI 37 il codice viene inviato al PC ripetuto per la quantità indicata (es. 10 = 10 articoli uguali).",
+                ? "AI 37 · default 1"
+                : "1-999 · inviato al PC ripetuto",
                 11f, Ui.DIM, false);
         box.addView(qhint);
 
@@ -2522,7 +2541,7 @@ public class MainActivity extends Activity implements LinkClient.Listener {
         descEdit.setTextSize(15f);
         descEdit.setContentDescription("Descrizione articolo");
         box.addView(descEdit, wrapWithTop(dp(4)));
-        TextView descHint = Ui.text(this, "Testo libero (max 200 caratteri) salvato con il codice in MEMORIA.", 11f, Ui.DIM, false);
+        TextView descHint = Ui.text(this, "Max 200 caratteri.", 11f, Ui.DIM, false);
         box.addView(descHint, wrapWithTop(dp(4)));
 
         // Foto prodotto: Scatta foto apre la fotocamera; dopo lo scatto mostra l'anteprima con X per rimuoverla.
@@ -2557,7 +2576,7 @@ public class MainActivity extends Activity implements LinkClient.Listener {
         photoSection.preview = photoPreview;
         photoSection.removeBtn = removePhoto;
 
-        final TextView photoStatus = Ui.text(this, "La foto viene inviata a CRI Magazzino e salvata nell'articolo. In modalita' memorizzazione o offline viene salvata sul telefono (Pictures/TeraD5100). Tocca la X sulla foto per cancellarla e scattarne un'altra; se l'articolo ha gia' una foto, chiede conferma prima di sostituirla.", 11f, Ui.DIM, false);
+        final TextView photoStatus = Ui.text(this, "Inviata a Magazzino; offline in Pictures/TeraD5100. X per rimuovere.", 11f, Ui.DIM, false);
         photoSection.status = photoStatus;
 
         box.addView(photoBtn, wrapWithTop(dp(4)));
@@ -2580,11 +2599,22 @@ public class MainActivity extends Activity implements LinkClient.Listener {
                 if (!expText.isEmpty()) {
                     String parsedDate = dateDisplayToIso(expText);
                     if (parsedDate == null) {
-                        expiryEdit.setError("Data non valida (usa GG/MM/AAAA)");
+                        expiryEdit.setError("Data non valida");
                         expiryEdit.requestFocus();
                         return;
                     }
                     newExpiryIso = parsedDate;
+                }
+                String prodText = prodEdit.getText().toString().trim();
+                String newProductionIso = "";
+                if (!prodText.isEmpty()) {
+                    String parsedDate = dateDisplayToIso(prodText);
+                    if (parsedDate == null) {
+                        prodEdit.setError("Data non valida");
+                        prodEdit.requestFocus();
+                        return;
+                    }
+                    newProductionIso = parsedDate;
                 }
                 boolean changed = false;
                 int q = 1;
@@ -2621,11 +2651,14 @@ public class MainActivity extends Activity implements LinkClient.Listener {
                 if (newLot.length() > 40) newLot = newLot.substring(0, 40);
                 String newLotStored = newLot.equals(parsedLot) ? "" : newLot;
                 String newExpiryStored = newExpiryIso.equals(parsedExpiryIso) ? "" : newExpiryIso;
+                String newProductionStored = newProductionIso.equals(parsedProductionIso) ? "" : newProductionIso;
                 String oldLot = rec.lotCode == null ? "" : rec.lotCode;
                 String oldExpiry = rec.expiryDate == null ? "" : rec.expiryDate;
-                if (!newLotStored.equals(oldLot) || !newExpiryStored.equals(oldExpiry)) {
+                String oldProduction = rec.productionDate == null ? "" : rec.productionDate;
+                if (!newLotStored.equals(oldLot) || !newExpiryStored.equals(oldExpiry) || !newProductionStored.equals(oldProduction)) {
                     rec.lotCode = newLotStored;
                     rec.expiryDate = newExpiryStored;
+                    rec.productionDate = newProductionStored;
                     changed = true;
                 }
                 if (changed) {

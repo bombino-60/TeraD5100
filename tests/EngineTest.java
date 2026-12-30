@@ -337,6 +337,22 @@ public final class EngineTest {
         Outcome lup = scan(onlyLot, "%%SpecCode16", "CODE_128");
         eq("lot meta: solo lotto", "8055136822059{L:ABC}\r\n", lup.items.get(0).wire);
         onlyLot.complete(lup, true);
+
+        TeraEngine withProd = new TeraEngine();
+        scan(withProd, "%%SpecCode11", "CODE_128");
+        scan(withProd, "8055136822059", "CODE_128");
+        TeraEngine.Record wr = withProd.memory.get(0);
+        wr.lotCode = "LOT1";
+        wr.productionDate = "2025-03-15";
+        wr.expiryDate = "2026-09-30";
+        Outcome wup = scan(withProd, "%%SpecCode16", "CODE_128");
+        eq("data produzione meta: wire con {L:...|P:...|S:...}", "8055136822059{L:LOT1|P:250315|S:260930}\r\n", wup.items.get(0).wire);
+        withProd.complete(wup, true);
+        String wjson = it.terad5100.core.MiniJson.stringify(withProd.toMap());
+        TeraEngine we2 = new TeraEngine();
+        we2.fromMap(it.terad5100.core.MiniJson.parseObject(wjson));
+        eq("data produzione meta: persistenza", "2025-03-15", we2.memory.get(0).productionDate);
+        eq("data produzione meta: riserializza", wjson, it.terad5100.core.MiniJson.stringify(we2.toMap()));
     }
 
     private static void testPrefixSuffix() {
