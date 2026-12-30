@@ -2431,18 +2431,57 @@ public class MainActivity extends Activity implements LinkClient.Listener {
         rawTv.setBackground(Ui.roundedStroke(Ui.PANEL_3, 0x00000000, dp(1), dp(9)));
         box.addView(rawTv, wrapWithTop(dp(4)));
 
-        // Nel dettaglio si mostrano SOLO i valori richiesti: codice (GTIN), data di produzione,
-        // data di scadenza e lotto, ciascuno solo se presente nel codice.
-        addSettingsSection(box, "Codice, data di produzione, data di scadenza, lotto");
+        // Codice e data di produzione letti dal codice; lotto e scadenza sono sempre modificabili
+        // (facoltativi) per completare i codici che non li contengono (es. EAN/UPC).
+        addSettingsSection(box, "Lotto e data di scadenza");
         int shown = 0;
         shown += addDetailRow(box, "Codice", parsed.gtin);
         shown += addDetailRow(box, "Data di produzione", parsed.productionDate);
-        shown += addDetailRow(box, "Data di scadenza", parsed.expiryDate);
-        shown += addDetailRow(box, "Lotto", parsed.lot);
-        if (shown == 0) {
-            TextView none = Ui.text(this, "Nessuno di questi dati (codice, data di produzione, data di scadenza, lotto) è presente nel codice.", 12f, Ui.MUTED, false);
-            box.addView(none, wrapWithTop(dp(4)));
-        }
+        final String parsedLot = parsed.lot == null ? "" : parsed.lot.trim();
+        String parsedExpiryTmp = dateDisplayToIso(parsed.expiryDate);
+        final String parsedExpiryIso = parsedExpiryTmp == null ? "" : parsedExpiryTmp;
+        String initialLot = rec.lotCode != null && !rec.lotCode.trim().isEmpty() ? rec.lotCode.trim() : parsedLot;
+        String initialExpiryIso = rec.expiryDate != null && !rec.expiryDate.trim().isEmpty() ? rec.expiryDate.trim() : parsedExpiryIso;
+
+        final EditText lotEdit = new EditText(this);
+        lotEdit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        lotEdit.setSingleLine(true);
+        lotEdit.setFilters(new InputFilter[]{new InputFilter.LengthFilter(40)});
+        lotEdit.setHint("Lotto");
+        lotEdit.setText(initialLot);
+        lotEdit.setTextColor(Ui.TEXT);
+        lotEdit.setHintTextColor(Ui.DIM);
+        lotEdit.setBackground(Ui.roundedStroke(Ui.PANEL_3, Ui.STROKE, dp(1), dp(9)));
+        lotEdit.setPadding(dp(10), dp(7), dp(10), dp(7));
+        lotEdit.setTextSize(15f);
+        lotEdit.setContentDescription("Lotto");
+        LinearLayout lotRow = Ui.row(this);
+        lotRow.setPadding(0, dp(8), 0, dp(2));
+        lotRow.addView(Ui.text(this, "Lotto", 13f, Ui.MUTED, false), Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        lotRow.addView(lotEdit, Ui.lp(dp(170), LinearLayout.LayoutParams.WRAP_CONTENT));
+        box.addView(lotRow);
+
+        final EditText expiryEdit = new EditText(this);
+        expiryEdit.setInputType(InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_DATE);
+        expiryEdit.setSingleLine(true);
+        expiryEdit.setFilters(new InputFilter[]{new InputFilter.LengthFilter(10)});
+        expiryEdit.setHint("GG/MM/AAAA");
+        expiryEdit.setText(dateIsoToDisplay(initialExpiryIso));
+        expiryEdit.setTextColor(Ui.TEXT);
+        expiryEdit.setHintTextColor(Ui.DIM);
+        expiryEdit.setBackground(Ui.roundedStroke(Ui.PANEL_3, Ui.STROKE, dp(1), dp(9)));
+        expiryEdit.setPadding(dp(10), dp(7), dp(10), dp(7));
+        expiryEdit.setGravity(Gravity.END);
+        expiryEdit.setTextSize(15f);
+        expiryEdit.setContentDescription("Data di scadenza");
+        LinearLayout expRow = Ui.row(this);
+        expRow.setPadding(0, dp(6), 0, dp(2));
+        expRow.addView(Ui.text(this, "Data di scadenza", 13f, Ui.MUTED, false), Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        expRow.addView(expiryEdit, Ui.lp(dp(150), LinearLayout.LayoutParams.WRAP_CONTENT));
+        box.addView(expRow);
+
+        TextView lotHint = Ui.text(this, "Lotto e data di scadenza sono facoltativi: se il codice non li contiene puoi inserirli. Vengono inviati a CRI Magazzino; se il lotto esiste gia' in Magazzino vengono usati i dati del lotto gia' presenti.", 11f, Ui.DIM, false);
+        box.addView(lotHint, wrapWithTop(dp(4)));
 
         // Quantità articoli: AI 37 per codici GS1, valore libero (1..999) per i codici senza AI 37.
         final boolean isGs1Qty = parsed.gs1 && !parsed.fields.isEmpty();
@@ -2532,44 +2571,72 @@ public class MainActivity extends Activity implements LinkClient.Listener {
                 .setTitle(String.format(Locale.ITALY, "Dettaglio codice · MEMORIA %02d", displayNo))
                 .setView(sv)
                 .setNegativeButton("Chiudi", null);
-        builder.setPositiveButton("Salva", (d, which) -> {
-            boolean changed = false;
-            int q = 1;
-            try {
-                q = Integer.parseInt(qtyEdit.getText().toString().trim());
-            } catch (Exception ignored) {
-            }
-            if (q < 1) q = 1;
-            if (isGs1Qty) {
-                if (q > 999999) q = 999999;
-                final String oldRaw = rec.raw == null ? "" : rec.raw;
-                final int oldQty = rec.quantity;
-                String updated = Gs1Parser.setQuantity(oldRaw, q);
-                if (updated == null) updated = oldRaw;
-                rec.raw = updated;
-                rec.quantity = q;
-                if (!oldRaw.equals(updated) || oldQty != rec.quantity) changed = true;
-            } else {
-                if (q > 999) q = 999;
-                if (rec.quantity != q) {
+        builder.setPositiveButton("Salva", null);
+        final AlertDialog dialog = builder.create();
+        dialog.setOnShowListener(di -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                String expText = expiryEdit.getText().toString().trim();
+                String newExpiryIso = "";
+                if (!expText.isEmpty()) {
+                    String parsedDate = dateDisplayToIso(expText);
+                    if (parsedDate == null) {
+                        expiryEdit.setError("Data non valida (usa GG/MM/AAAA)");
+                        expiryEdit.requestFocus();
+                        return;
+                    }
+                    newExpiryIso = parsedDate;
+                }
+                boolean changed = false;
+                int q = 1;
+                try {
+                    q = Integer.parseInt(qtyEdit.getText().toString().trim());
+                } catch (Exception ignored) {
+                }
+                if (q < 1) q = 1;
+                if (isGs1Qty) {
+                    if (q > 999999) q = 999999;
+                    final String oldRaw = rec.raw == null ? "" : rec.raw;
+                    final int oldQty = rec.quantity;
+                    String updated = Gs1Parser.setQuantity(oldRaw, q);
+                    if (updated == null) updated = oldRaw;
+                    rec.raw = updated;
                     rec.quantity = q;
+                    if (!oldRaw.equals(updated) || oldQty != rec.quantity) changed = true;
+                } else {
+                    if (q > 999) q = 999;
+                    if (rec.quantity != q) {
+                        rec.quantity = q;
+                        changed = true;
+                    }
+                }
+                String newDesc = descEdit.getText().toString().trim();
+                if (newDesc.length() > 200) newDesc = newDesc.substring(0, 200);
+                String oldDesc = engine.recordDescription(rec);
+                if (!newDesc.equals(oldDesc)) {
+                    engine.setDescription(rec, newDesc);
                     changed = true;
                 }
-            }
-            String newDesc = descEdit.getText().toString().trim();
-            if (newDesc.length() > 200) newDesc = newDesc.substring(0, 200);
-            String oldDesc = engine.recordDescription(rec);
-            if (!newDesc.equals(oldDesc)) {
-                engine.setDescription(rec, newDesc);
-                changed = true;
-            }
-            if (changed) {
-                saveEngine();
-                refreshMemoryCard();
-                feedback.vibrate(15);
-            }
+                // Lotto/scadenza manuali: se coincidono con quelli letti dal codice non servono override.
+                String newLot = lotEdit.getText().toString().trim();
+                if (newLot.length() > 40) newLot = newLot.substring(0, 40);
+                String newLotStored = newLot.equals(parsedLot) ? "" : newLot;
+                String newExpiryStored = newExpiryIso.equals(parsedExpiryIso) ? "" : newExpiryIso;
+                String oldLot = rec.lotCode == null ? "" : rec.lotCode;
+                String oldExpiry = rec.expiryDate == null ? "" : rec.expiryDate;
+                if (!newLotStored.equals(oldLot) || !newExpiryStored.equals(oldExpiry)) {
+                    rec.lotCode = newLotStored;
+                    rec.expiryDate = newExpiryStored;
+                    changed = true;
+                }
+                if (changed) {
+                    saveEngine();
+                    refreshMemoryCard();
+                    feedback.vibrate(15);
+                }
+                dialog.dismiss();
+            });
         });
-        builder.show();
+        dialog.show();
     }
 
     private void setPhotoButtonBusy(TextView btn, boolean busy, String label) {
@@ -2891,6 +2958,34 @@ public class MainActivity extends Activity implements LinkClient.Listener {
                 .setPositiveButton("OK", null)
                 .show();
         if (p.sent > 0) feedback.vibrate(18);
+    }
+
+    /** Converte una data ISO AAAA-MM-GG in GG/MM/AAAA per la casella di testo. */
+    private static String dateIsoToDisplay(String iso) {
+        if (iso == null || !iso.matches("\\d{4}-\\d{2}-\\d{2}")) return "";
+        return iso.substring(8, 10) + "/" + iso.substring(5, 7) + "/" + iso.substring(0, 4);
+    }
+
+    /**
+     * Converte il testo della casella scadenza (GG/MM/AAAA oppure AAAA-MM-GG) in ISO AAAA-MM-GG.
+     * Restituisce "" se vuoto, null se la data non e' valida.
+     */
+    private static String dateDisplayToIso(String input) {
+        String s = input == null ? "" : input.trim();
+        if (s.isEmpty()) return "";
+        String pattern;
+        if (s.matches("\\d{2}/\\d{2}/\\d{4}")) pattern = "dd/MM/yyyy";
+        else if (s.matches("\\d{4}-\\d{2}-\\d{2}")) pattern = "yyyy-MM-dd";
+        else return null;
+        try {
+            java.text.SimpleDateFormat in = new java.text.SimpleDateFormat(pattern, Locale.ROOT);
+            in.setLenient(false);
+            java.util.Date d = in.parse(s);
+            java.text.SimpleDateFormat out = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
+            return out.format(d);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** Riga etichetta/valore del dettaglio MEMORIA; restituisce 1 se il valore era presente, 0 se no. */

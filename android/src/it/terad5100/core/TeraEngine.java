@@ -44,6 +44,10 @@ public final class TeraEngine {
         public int quantity = 1;
         /** Descrizione articolo inserita nel dettaglio codice (testo libero, max 200 caratteri). */
         public String description = "";
+        /** Lotto manuale (facoltativo, max 40 caratteri; sovrascrive/aggiunge quello del codice). */
+        public String lotCode = "";
+        /** Scadenza manuale in formato AAAA-MM-GG (facoltativa; sovrascrive/aggiunge quella del codice). */
+        public String expiryDate = "";
     }
 
     public static final class Input {
@@ -184,16 +188,56 @@ public final class TeraEngine {
      * cosi' il programma ricevente (CRI Magazzino) capisce a quale articolo si riferisce.
      */
     public String formatWireWithDescription(String raw, String fmt, long timeMs, String description) {
+        return formatWireWithMetadata(raw, fmt, timeMs, description, "", "");
+    }
+
+    private static boolean isIsoDate(String s) {
+        if (s == null || !s.matches("\\d{4}-\\d{2}-\\d{2}")) return false;
+        try {
+            java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
+            fmt.setLenient(false);
+            fmt.parse(s);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * Blocco metadati manuali accodato al codice (prima di **descrizione** e del terminatore):
+     * {L:<lotto>|S:<AAMMGG>} con L e S facoltativi. CRI Magazzino lo interpreta e lo rimuove
+     * dal codice; per un lotto gia' presente usa i dati del lotto in archivio.
+     */
+    private static String buildLotMetadataMarker(String lotInput, String expiryIsoInput) {
+        String lot = lotInput == null ? "" : lotInput.trim();
+        if (lot.length() > 40) lot = lot.substring(0, 40);
+        lot = lot.replace("|", "/").replace("{", "").replace("}", "");
+        String exp = expiryIsoInput == null ? "" : expiryIsoInput.trim();
+        String yymmdd = "";
+        if (isIsoDate(exp)) yymmdd = exp.substring(2, 4) + exp.substring(5, 7) + exp.substring(8, 10);
+        if (lot.isEmpty() && yymmdd.isEmpty()) return "";
+        if (yymmdd.isEmpty()) return "{L:" + lot + "}";
+        if (lot.isEmpty()) return "{S:" + yymmdd + "}";
+        return "{L:" + lot + "|S:" + yymmdd + "}";
+    }
+
+    /**
+     * Formatta il codice per la trasmissione al PC: accoda l'eventuale blocco lotto/scadenza
+     * manuale {L:...|S:...} e la descrizione fra doppi asterischi prima del terminatore.
+     */
+    public String formatWireWithMetadata(String raw, String fmt, long timeMs, String description, String lotCode, String expiryIso) {
         String base = formatWire(raw, fmt, timeMs);
+        StringBuilder suffix = new StringBuilder();
+        suffix.append(buildLotMetadataMarker(lotCode, expiryIso));
         String desc = description == null ? "" : description.trim();
         if (desc.length() > 200) desc = desc.substring(0, 200);
-        if (desc.isEmpty()) return base;
-        String marker = "**" + desc + "**";
+        if (!desc.isEmpty()) suffix.append("**").append(desc).append("**");
+        if (suffix.length() == 0) return base;
         String term = terminatorWire();
         if (!term.isEmpty() && base.endsWith(term)) {
-            return base.substring(0, base.length() - term.length()) + marker + term;
+            return base.substring(0, base.length() - term.length()) + suffix + term;
         }
-        return base + marker;
+        return base + suffix;
     }
 
     public static int effectiveQuantity(Record r) {
@@ -275,6 +319,8 @@ public final class TeraEngine {
             rm.put("time", r.time);
             rm.put("quantity", effectiveQuantity(r));
             rm.put("description", r.description == null ? "" : r.description);
+            rm.put("lotCode", r.lotCode == null ? "" : r.lotCode);
+            rm.put("expiryDate", r.expiryDate == null ? "" : r.expiryDate);
             mem.add(rm);
         }
         m.put("memory", mem);
@@ -308,6 +354,11 @@ public final class TeraEngine {
                 String desc = MiniJson.str(rm, "description", "");
                 if (desc.length() > 200) desc = desc.substring(0, 200);
                 r.description = desc;
+                String lot = MiniJson.str(rm, "lotCode", "").trim();
+                if (lot.length() > 40) lot = lot.substring(0, 40);
+                r.lotCode = lot;
+                String exp = MiniJson.str(rm, "expiryDate", "").trim();
+                r.expiryDate = isIsoDate(exp) ? exp : "";
                 if (memory.size() < MEMORY_CAPACITY) memory.add(r);
             }
         }
@@ -684,7 +735,7 @@ public final class TeraEngine {
                     w.raw = r.raw;
                     w.format = r.format;
                     w.time = r.time;
-                    w.wire = formatWireWithDescription(r.raw, r.format, r.time, recordDescription(r));
+                    w.wire = formatWireWithMetadata(r.raw, r.format, r.time, recordDescription(r), r.lotCode, r.expiryDate);
                     w.quantity = effectiveQuantity(r);
                     w.label = "Record " + idx + "/" + total;
                     o.items.add(w);

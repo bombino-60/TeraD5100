@@ -49,6 +49,7 @@ public final class EngineTest {
         testStorage();
         testQuantityNonGs1();
         testDescriptionFromCode();
+        testLotExpiryMeta();
         testPrefixSuffix();
         testHide();
         testConversionAndTerminators();
@@ -288,6 +289,54 @@ public final class EngineTest {
         scan(rt, "%%SpecCode11", "CODE_128");
         scan(rt, "872183", "CODE_128");
         eq("desc realtime: descrizione mantenuta", "test desc", rt.recordDescription(rt.memory.get(0)));
+    }
+
+    private static void testLotExpiryMeta() {
+        TeraEngine eng = new TeraEngine();
+        scan(eng, "%%SpecCode11", "CODE_128");
+        scan(eng, "8055136822059", "CODE_128");
+        TeraEngine.Record r = eng.memory.get(0);
+        eq("lot meta: default vuoto", "", r.lotCode);
+        eq("scadenza meta: default vuota", "", r.expiryDate);
+        r.lotCode = "402004286";
+        r.expiryDate = "2029-01-01";
+        Outcome up = scan(eng, "%%SpecCode16", "CODE_128");
+        eq("lot meta: wire con blocco {L:...|S:...}", "8055136822059{L:402004286|S:290101}\r\n", up.items.get(0).wire);
+        eng.complete(up, true);
+
+        String json = it.terad5100.core.MiniJson.stringify(eng.toMap());
+        TeraEngine e2 = new TeraEngine();
+        e2.fromMap(it.terad5100.core.MiniJson.parseObject(json));
+        eq("lot meta: persistenza lotto", "402004286", e2.memory.get(0).lotCode);
+        eq("scadenza meta: persistenza scadenza", "2029-01-01", e2.memory.get(0).expiryDate);
+        eq("lot meta: riserializza", json, it.terad5100.core.MiniJson.stringify(e2.toMap()));
+
+        TeraEngine full = new TeraEngine();
+        scan(full, "%%SpecCode11", "CODE_128");
+        scan(full, "8055136822059", "CODE_128");
+        TeraEngine.Record fr = full.memory.get(0);
+        full.setDescription(fr, "Vspe");
+        fr.lotCode = "LOT1";
+        fr.expiryDate = "2026-09-30";
+        Outcome fup = scan(full, "%%SpecCode16", "CODE_128");
+        eq("lot meta: wire con lotto, scadenza e descrizione", "8055136822059{L:LOT1|S:260930}**Vspe**\r\n", fup.items.get(0).wire);
+        full.complete(fup, true);
+
+        TeraEngine onlyExp = new TeraEngine();
+        scan(onlyExp, "%%SpecCode11", "CODE_128");
+        scan(onlyExp, "8055136822059", "CODE_128");
+        onlyExp.memory.get(0).expiryDate = "2030-12-31";
+        Outcome oup = scan(onlyExp, "%%SpecCode16", "CODE_128");
+        eq("scadenza meta: solo scadenza", "8055136822059{S:301231}\r\n", oup.items.get(0).wire);
+        onlyExp.complete(oup, true);
+
+        TeraEngine onlyLot = new TeraEngine();
+        scan(onlyLot, "%%SpecCode11", "CODE_128");
+        scan(onlyLot, "8055136822059", "CODE_128");
+        onlyLot.memory.get(0).lotCode = "ABC";
+        Outcome lup = scan(onlyLot, "%%SpecCode16", "CODE_128");
+        eq("lot meta: solo lotto", "8055136822059{L:ABC}\r\n", lup.items.get(0).wire);
+        onlyLot.complete(lup, true);
     }
 
     private static void testPrefixSuffix() {
