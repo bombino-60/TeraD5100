@@ -24,6 +24,13 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>TeraD5100e usa la fotocamera per inquadrare e leggere i codici a barre e scattare foto prodotto.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>TeraD5100e usa la rete locale per collegarsi al ricevitore TeraD5100 e a CRI Magazzino.</string>
 	<key>UILaunchScreen</key>
