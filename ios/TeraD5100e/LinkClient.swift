@@ -111,7 +111,7 @@ final class LinkClient {
                 var tv = timeval(tv_sec: 3, tv_usec: 0)
                 setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
                 setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
-                if connect(s, ai.pointee.ai_addr, ai.pointee.ai_addrlen) == 0 {
+                if Darwin.connect(s, ai.pointee.ai_addr, ai.pointee.ai_addrlen) == 0 {
                     sock = s
                     break
                 }
@@ -197,7 +197,7 @@ final class LinkClient {
         line += "\n"
         writeLock.lock()
         defer { writeLock.unlock() }
-        var bytes = Array(line.utf8)
+        let bytes = Array(line.utf8)
         var sent = 0
         while sent < bytes.count {
             let n = bytes.withUnsafeBytes { buf -> Int in
@@ -268,7 +268,7 @@ final class LinkClient {
         var tv = timeval(tv_sec: 0, tv_usec: 200_000)
         setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
         let msg = Array(discoveryMessage.utf8)
-        var targets = ["255.255.255.255", "127.0.0.1"]
+        let targets = ["255.255.255.255", "127.0.0.1"]
         var addr = sockaddr_in()
         addr.sin_family = sa_family_t(AF_INET)
         addr.sin_port = UInt16(discoveryPort).bigEndian

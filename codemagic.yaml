@@ -12,12 +12,14 @@ workflows:
     scripts:
       - name: Install xcodegen and generate Xcode project
         script: |
+          set -euo pipefail
           brew install xcodegen || brew upgrade xcodegen || true
           cd ios
           xcodegen generate
 
       - name: Build unsigned IPA
         script: |
+          set -euo pipefail
           cd ios
           xcodebuild \
             -project TeraD5100e.xcodeproj \
@@ -31,14 +33,21 @@ workflows:
             build
           APP="build/Build/Products/Release-iphoneos/TeraD5100e.app"
           test -d "$APP"
+          test -x "$APP/TeraD5100e"
           rm -rf Payload TeraD5100e.ipa
           mkdir -p Payload
           cp -R "$APP" Payload/TeraD5100e.app
           zip -qry TeraD5100e.ipa Payload
-          ls -l TeraD5100e.ipa
+          IPA_SIZE=$(stat -f%z TeraD5100e.ipa)
+          echo "IPA size: $IPA_SIZE bytes"
+          if [ "$IPA_SIZE" -lt 50000 ]; then
+            echo "IPA troppo piccolo: build non valida"
+            exit 1
+          fi
 
       - name: Test on iPhone Simulator and screenshot
         script: |
+          set -euo pipefail
           cd ios
           UDID=$(xcrun simctl list devices available | grep -E '^[[:space:]]+iPhone' | grep -v 'unavailable' | head -n 1 | grep -oE '[0-9A-F-]{36}' | head -n 1)
           if [ -z "$UDID" ]; then
@@ -61,10 +70,13 @@ workflows:
             build
           APP="build-sim/Build/Products/Debug-iphonesimulator/TeraD5100e.app"
           test -d "$APP"
+          test -x "$APP/TeraD5100e"
           xcrun simctl install "$UDID" "$APP"
           xcrun simctl launch "$UDID" it.terad5100e
           sleep 5
           xcrun simctl io "$UDID" screenshot TeraD5100e-simulatore.png
+          test -s TeraD5100e-simulatore.png
+          xcrun simctl spawn "$UDID" launchctl list | grep -i terad || true
           ls -l TeraD5100e-simulatore.png
 
     artifacts:

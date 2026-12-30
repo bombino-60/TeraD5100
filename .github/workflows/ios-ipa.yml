@@ -25,11 +25,13 @@ jobs:
 
       - name: Generate Xcode project
         run: |
+          set -euo pipefail
           cd ios
           xcodegen generate
 
       - name: Build app (unsigned)
         run: |
+          set -euo pipefail
           cd ios
           xcodebuild \
             -project TeraD5100e.xcodeproj \
@@ -44,13 +46,18 @@ jobs:
 
       - name: Package IPA
         run: |
+          set -euo pipefail
           cd ios
           APP="build/Build/Products/Release-iphoneos/TeraD5100e.app"
           test -d "$APP"
+          test -x "$APP/TeraD5100e"
           rm -rf Payload TeraD5100e.ipa
           mkdir -p Payload
           cp -R "$APP" Payload/TeraD5100e.app
           zip -qry TeraD5100e.ipa Payload
+          IPA_SIZE=$(stat -f%z TeraD5100e.ipa)
+          echo "IPA size: $IPA_SIZE bytes"
+          test "$IPA_SIZE" -gt 50000
           ls -l TeraD5100e.ipa
 
       - name: Upload IPA artifact
@@ -76,6 +83,7 @@ jobs:
 
       - name: Build for iOS Simulator
         run: |
+          set -euo pipefail
           cd ios
           xcodebuild \
             -project TeraD5100e.xcodeproj \
@@ -90,13 +98,16 @@ jobs:
 
       - name: Launch on iPhone Simulator and screenshot
         run: |
+          set -euo pipefail
           UDID="${{ steps.sim.outputs.udid }}"
           APP="ios/build-sim/Build/Products/Debug-iphonesimulator/TeraD5100e.app"
           test -d "$APP"
+          test -x "$APP/TeraD5100e"
           xcrun simctl install "$UDID" "$APP"
           xcrun simctl launch "$UDID" it.terad5100e
-          sleep 4
+          sleep 5
           xcrun simctl io "$UDID" screenshot ios/TeraD5100e-simulatore.png
+          test -s ios/TeraD5100e-simulatore.png
           xcrun simctl spawn "$UDID" launchctl list | grep -i terad || true
 
       - name: Upload simulator screenshot
