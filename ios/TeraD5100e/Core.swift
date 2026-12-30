@@ -182,7 +182,7 @@ enum GS1Parser {
                 let matched = String(result.lot[m])
                 let comps = matched.split(whereSeparator: { "-/._ ".contains($0) }).map(String.init)
                 if let first = comps.first, let restStart = matched.range(of: first)?.upperBound {
-                    let rest = matched[restStart...].trimmingCharacters(in: CharacterSet(charactersIn: "-/._ "))
+                    let rest = String(matched[restStart...]).trimmingCharacters(in: CharacterSet(charactersIn: "-/._ "))
                     if let iso = parseDateYYMMDD(first), !rest.isEmpty {
                         result.productionDate = iso
                         result.lot = rest
@@ -517,6 +517,13 @@ final class TeraEngine {
         persist()
     }
 
+    func updateHistory(id: UUID, status: String, message: String? = nil) {
+        guard let idx = history.firstIndex(where: { $0.id == id }) else { return }
+        history[idx].status = status
+        if let message = message { history[idx].message = message }
+        persist()
+    }
+
     func uploadItems() -> [WireItem] {
         var out: [WireItem] = []
         let total = records.count
@@ -654,7 +661,10 @@ enum PhotoStore {
 
     static func hasInternalPhoto(for raw: String) -> Bool {
         let url = internalFile(for: raw)
-        return fm.fileExists(atPath: url.path) && ((try? fm.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0) > 32
+        guard fm.fileExists(atPath: url.path),
+              let attrs = try? fm.attributesOfItem(atPath: url.path),
+              let size = attrs[.size] as? NSNumber else { return false }
+        return size.intValue > 32
     }
 
     static func saveLocal(raw: String, dataUrl: String) -> String? {

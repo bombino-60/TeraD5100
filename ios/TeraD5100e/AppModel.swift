@@ -214,12 +214,8 @@ final class AppModel: ObservableObject {
     }
 
     private func updateHistory(id: UUID, status: String, message: String? = nil) {
-        if let idx = engine.history.firstIndex(where: { $0.id == id }) {
-            engine.history[idx].status = status
-            if let message = message { engine.history[idx].message = message }
-            engine.persist()
-            syncFromEngine()
-        }
+        engine.updateHistory(id: id, status: status, message: message)
+        syncFromEngine()
     }
 
     private func messageId() -> String {

@@ -168,7 +168,8 @@ final class LinkClient {
 
     private func handleLine(_ line: String, gen: Int) {
         guard let data = line.data(using: .utf8),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let json = try? JSONSerialization.jsonObject(with: data),
+              let obj = json as? [String: Any],
               let type = obj["type"] as? String else { return }
         if type == "welcome" {
             let name = (obj["host"] as? String) ?? host
@@ -286,13 +287,16 @@ final class LinkClient {
         while Date() < deadline {
             var from = sockaddr_in()
             var fromLen = socklen_t(MemoryLayout<sockaddr_in>.size)
-            let n = withUnsafeMutablePointer(to: &from) { p in
-                p.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
-                    recvfrom(sock, &buf, buf.count, 0, sa, &fromLen)
+            let n = buf.withUnsafeMutableBytes { rawBuf -> Int in
+                withUnsafeMutablePointer(to: &from) { p in
+                    p.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
+                        recvfrom(sock, rawBuf.baseAddress, rawBuf.count, 0, sa, &fromLen)
+                    }
                 }
             }
             if n <= 0 { continue }
-            guard let obj = try? JSONSerialization.jsonObject(with: Data(buf[0..<n])) as? [String: Any],
+            guard let json = try? JSONSerialization.jsonObject(with: Data(buf[0..<n])),
+                  let obj = json as? [String: Any],
                   (obj["app"] as? String) == receiverApp else { continue }
             var hostBuf = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
             var inAddr = from.sin_addr

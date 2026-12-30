@@ -80,9 +80,11 @@ enum PhotoSender {
         while Date() < deadline {
             var from = sockaddr_in()
             var fromLen = socklen_t(MemoryLayout<sockaddr_in>.size)
-            let n = withUnsafeMutablePointer(to: &from) { p in
-                p.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
-                    recvfrom(sock, &buf, buf.count, 0, sa, &fromLen)
+            let n = buf.withUnsafeMutableBytes { rawBuf -> Int in
+                withUnsafeMutablePointer(to: &from) { p in
+                    p.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
+                        recvfrom(sock, rawBuf.baseAddress, rawBuf.count, 0, sa, &fromLen)
+                    }
                 }
             }
             if n <= 0 { continue }
