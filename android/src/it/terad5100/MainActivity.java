@@ -2752,7 +2752,8 @@ public class MainActivity extends Activity implements LinkClient.Listener {
     private void uploadProductPhoto(final String rawCode, final String dataUrl, final boolean overwrite, final PhotoSection section) {
         new Thread(() -> {
             String hint = !connectedHost.isEmpty() ? connectedHost : host;
-            final PhotoSender.Result res = PhotoSender.send(hint, rawCode, dataUrl, overwrite);
+            final String description = engine.descriptionForRaw(rawCode);
+            final PhotoSender.Result res = PhotoSender.send(hint, rawCode, description, dataUrl, overwrite);
             if (res.status == PhotoSender.Status.PHOTO_EXISTS) {
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
@@ -2785,7 +2786,9 @@ public class MainActivity extends Activity implements LinkClient.Listener {
             }
             runOnUiThread(() -> {
                 if (res.status == PhotoSender.Status.OK) {
-                    String msg = res.overwritten ? "Foto sostituita nel magazzino" : "Foto inviata al magazzino";
+                    String msg = res.draft
+                            ? "Nome e foto pronti in Nuovo articolo sul PC"
+                            : (res.overwritten ? "Foto sostituita nel magazzino" : "Foto inviata al magazzino");
                     if (!res.itemCode.isEmpty()) {
                         msg += " per " + res.itemCode + (res.itemDescription.isEmpty() ? "" : " - " + res.itemDescription);
                     }
@@ -2882,7 +2885,7 @@ public class MainActivity extends Activity implements LinkClient.Listener {
                     progress.notSent++;
                     continue;
                 }
-                PhotoSender.Result r = PhotoSender.sendToServer(srv, ph.rawCode, ph.dataUrl, false);
+                PhotoSender.Result r = PhotoSender.sendToServer(srv, ph.rawCode, ph.description, ph.dataUrl, false);
                 if (r.status == PhotoSender.Status.OK) {
                     progress.sent++;
                 } else if (r.status == PhotoSender.Status.PHOTO_EXISTS) {
@@ -2946,7 +2949,7 @@ public class MainActivity extends Activity implements LinkClient.Listener {
                     progress.notSent++;
                     continue;
                 }
-                PhotoSender.Result r = PhotoSender.sendToServer(srv, c.photo.rawCode, c.photo.dataUrl, true);
+                PhotoSender.Result r = PhotoSender.sendToServer(srv, c.photo.rawCode, c.photo.description, c.photo.dataUrl, true);
                 if (r.status == PhotoSender.Status.OK) {
                     progress.sent++;
                     progress.overwritten++;

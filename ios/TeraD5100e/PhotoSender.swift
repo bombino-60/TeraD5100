@@ -9,6 +9,7 @@ struct MagazzinoServer {
 
 struct PhotoLocalItem {
     let rawCode: String
+    let description: String
     let dataUrl: String
     let fileName: String
 }
@@ -123,18 +124,18 @@ enum PhotoSender {
         return nil
     }
 
-    static func send(hostHint: String, rawCode: String, dataUrl: String, overwrite: Bool) -> PhotoSendResult {
+    static func send(hostHint: String, rawCode: String, description: String, dataUrl: String, overwrite: Bool) -> PhotoSendResult {
         guard let srv = findServer(hostHint: hostHint) else {
             return .unavailable("Magazzino non raggiungibile: verifica la Wi-Fi e attiva \"Telefono come lettore\" in CRI Magazzino sul PC.")
         }
-        return sendToServer(srv, rawCode: rawCode, dataUrl: dataUrl, overwrite: overwrite)
+        return sendToServer(srv, rawCode: rawCode, description: description, dataUrl: dataUrl, overwrite: overwrite)
     }
 
-    static func sendToServer(_ srv: MagazzinoServer, rawCode: String, dataUrl: String, overwrite: Bool) -> PhotoSendResult {
+    static func sendToServer(_ srv: MagazzinoServer, rawCode: String, description: String, dataUrl: String, overwrite: Bool) -> PhotoSendResult {
         guard let url = URL(string: "http://\(srv.host):\(srv.port)/api/tera-photo") else {
             return PhotoSendResult(status: .error, message: "URL Magazzino non valido.", itemCode: "", itemDescription: "", fileName: "", overwritten: false)
         }
-        let body: [String: Any] = ["code": rawCode, "dataUrl": dataUrl, "overwrite": overwrite]
+        let body: [String: Any] = ["code": rawCode, "name": description, "dataUrl": dataUrl, "overwrite": overwrite]
         guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else {
             return PhotoSendResult(status: .error, message: "Foto non valida.", itemCode: "", itemDescription: "", fileName: "", overwritten: false)
         }
@@ -202,7 +203,7 @@ enum PhotoSender {
             if seen.contains(name) { continue }
             guard let dataUrl = PhotoStore.internalDataUrl(for: rec.raw) else { continue }
             seen.insert(name)
-            out.append(PhotoLocalItem(rawCode: rec.raw, dataUrl: dataUrl, fileName: name))
+            out.append(PhotoLocalItem(rawCode: rec.raw, description: engine.recordDescription(rec), dataUrl: dataUrl, fileName: name))
         }
         return out
     }

@@ -689,7 +689,7 @@ struct DetailView: View {
     private func uploadPhoto(dataUrl: String, overwrite: Bool) {
         statusText = overwrite ? "Sovrascrittura foto in corso..." : "Invio foto a CRI Magazzino..."
         statusIsError = false
-        model.uploadSinglePhoto(rawCode: raw, dataUrl: dataUrl, overwrite: overwrite) { res in
+        model.uploadSinglePhoto(rawCode: raw, description: descText.trimmingCharacters(in: .whitespacesAndNewlines), dataUrl: dataUrl, overwrite: overwrite) { res in
             switch res.status {
             case .ok:
                 var msg = res.overwritten ? "Foto sostituita nel magazzino" : "Foto inviata al magazzino"

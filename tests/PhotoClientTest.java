@@ -45,6 +45,7 @@ public final class PhotoClientTest {
         final AtomicInteger photoCalls = new AtomicInteger(0);
         final AtomicReference<String> lastCode = new AtomicReference<String>("");
         final AtomicReference<String> lastDataUrl = new AtomicReference<String>("");
+        final AtomicReference<String> lastName = new AtomicReference<String>("");
         final AtomicBoolean lastOverwrite = new AtomicBoolean(false);
 
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -61,6 +62,7 @@ public final class PhotoClientTest {
                 Map<String, Object> body = MiniJson.parseObject(bodyText);
                 lastCode.set(MiniJson.str(body, "code", ""));
                 lastDataUrl.set(MiniJson.str(body, "dataUrl", ""));
+                lastName.set(MiniJson.str(body, "name", ""));
                 boolean overwrite = MiniJson.bool(body, "overwrite", false);
                 lastOverwrite.set(overwrite);
                 int n = photoCalls.incrementAndGet();
@@ -85,20 +87,20 @@ public final class PhotoClientTest {
             srv.host = "127.0.0.1";
             srv.port = port;
 
-            MagazzinoClient.UploadResult first = MagazzinoClient.uploadPhoto(srv, rawCode, dataUrl, false);
+            MagazzinoClient.UploadResult first = MagazzinoClient.uploadPhoto(srv, rawCode, "Prodotto test", dataUrl, false);
             check("prima foto senza overwrite: 409 PHOTO_EXISTS", first.status == 409 && "PHOTO_EXISTS".equals(first.code) && !first.ok,
                     first.status + " " + first.code + " " + first.message);
             check("409: dati articolo per la conferma", "ART-1".equals(first.itemCode) && "Prodotto".equals(first.itemDescription));
-            check("richiesta: codice, foto e overwrite=false", rawCode.equals(lastCode.get()) && dataUrl.equals(lastDataUrl.get()) && !lastOverwrite.get());
+            check("richiesta: codice, nome, foto e overwrite=false", rawCode.equals(lastCode.get()) && "Prodotto test".equals(lastName.get()) && dataUrl.equals(lastDataUrl.get()) && !lastOverwrite.get());
 
-            MagazzinoClient.UploadResult second = MagazzinoClient.uploadPhoto(srv, rawCode, dataUrl, true);
+            MagazzinoClient.UploadResult second = MagazzinoClient.uploadPhoto(srv, rawCode, "Prodotto test", dataUrl, true);
             check("conferma sovrascrittura: 200 ok e overwritten", second.ok && second.status == 200 && second.overwritten
                     && "TeraD5100".equals(second.source) && "ART-1".equals(second.itemCode)
                     && "884838023703.jpg".equals(second.fileName),
                     second.status + " " + second.message + " overwritten=" + second.overwritten);
             check("richiesta: overwrite=true", lastOverwrite.get() && photoCalls.get() == 2);
 
-            MagazzinoClient.UploadResult bad = MagazzinoClient.uploadPhoto(srv, rawCode, "non-una-foto", false);
+            MagazzinoClient.UploadResult bad = MagazzinoClient.uploadPhoto(srv, rawCode, "Prodotto test", "non-una-foto", false);
             // Il finto server risponde comunque 409 perche' non valida il contenuto: qui basta verificare il parsing.
             check("risposta di errore gestita senza eccezioni", bad.status == 409 && !bad.ok);
         } finally {

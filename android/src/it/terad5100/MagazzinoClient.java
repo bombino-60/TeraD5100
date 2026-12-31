@@ -26,7 +26,7 @@ import it.terad5100.core.MiniJson;
  * Collegamento HTTP all'app CRI Magazzino sul PC per inviare la foto del prodotto letta
  * dall'app TeraD5100. Il server "Telefono come lettore" di CRI Magazzino risponde anche alla
  * discovery UDP (CRIMAG_LETTORE_DISCOVER_V1) e accetta POST /api/tera-photo con JSON
- * { code, dataUrl, overwrite }.
+ * { code, name, dataUrl, overwrite }.
  */
 final class MagazzinoClient {
     static final int DEFAULT_PORT = 48900;
@@ -62,6 +62,7 @@ final class MagazzinoClient {
         String source = "";
         String fileName = "";
         boolean overwritten;
+        boolean draft;
     }
 
     /**
@@ -191,7 +192,7 @@ final class MagazzinoClient {
     }
 
     @SuppressWarnings("unchecked")
-    static UploadResult uploadPhoto(Server srv, String rawCode, String dataUrl, boolean overwrite) {
+    static UploadResult uploadPhoto(Server srv, String rawCode, String description, String dataUrl, boolean overwrite) {
         UploadResult r = new UploadResult();
         HttpURLConnection conn = null;
         try {
@@ -208,6 +209,7 @@ final class MagazzinoClient {
 
             Map<String, Object> body = new LinkedHashMap<String, Object>();
             body.put("code", rawCode == null ? "" : rawCode);
+            body.put("name", description == null ? "" : description);
             body.put("dataUrl", dataUrl);
             body.put("overwrite", overwrite);
             byte[] out = MiniJson.stringify(body).getBytes("UTF-8");
@@ -241,6 +243,7 @@ final class MagazzinoClient {
                     r.source = MiniJson.str(data, "source", "");
                     r.fileName = MiniJson.str(data, "fileName", "");
                     r.overwritten = MiniJson.bool(data, "overwritten", false);
+                    r.draft = MiniJson.bool(data, "draft", false);
                 }
             } else {
                 r.message = "Risposta non valida dal server Magazzino (HTTP " + status + ").";

@@ -31,24 +31,32 @@ final class PhotoSender {
         final String itemDescription;
         final String fileName;
         final boolean overwritten;
+        final boolean draft;
 
         Result(Status status, String message, String itemCode, String itemDescription, String fileName, boolean overwritten) {
+            this(status, message, itemCode, itemDescription, fileName, overwritten, false);
+        }
+
+        Result(Status status, String message, String itemCode, String itemDescription, String fileName, boolean overwritten, boolean draft) {
             this.status = status;
             this.message = message == null ? "" : message;
             this.itemCode = itemCode == null ? "" : itemCode;
             this.itemDescription = itemDescription == null ? "" : itemDescription;
             this.fileName = fileName == null ? "" : fileName;
             this.overwritten = overwritten;
+            this.draft = draft;
         }
     }
 
     static final class LocalPhoto {
         final String rawCode;
+        final String description;
         final String dataUrl;
         final String fileName;
 
-        LocalPhoto(String rawCode, String dataUrl, String fileName) {
+        LocalPhoto(String rawCode, String description, String dataUrl, String fileName) {
             this.rawCode = rawCode == null ? "" : rawCode;
+            this.description = description == null ? "" : description;
             this.dataUrl = dataUrl == null ? "" : dataUrl;
             this.fileName = fileName == null ? "" : fileName;
         }
@@ -63,24 +71,24 @@ final class PhotoSender {
     }
 
     /** Invia una singola foto: unico punto di invio/acquisizione per scatto singolo e batch. */
-    static Result send(String hostHint, String rawCode, String dataUrl, boolean overwrite) {
+    static Result send(String hostHint, String rawCode, String description, String dataUrl, boolean overwrite) {
         MagazzinoClient.Server srv = findServer(hostHint);
         if (srv == null) {
             return new Result(Status.UNAVAILABLE,
                     "Magazzino non raggiungibile: verifica la Wi-Fi e attiva \"Telefono come lettore\" in CRI Magazzino sul PC.",
                     "", "", "", false);
         }
-        return sendToServer(srv, rawCode, dataUrl, overwrite);
+        return sendToServer(srv, rawCode, description, dataUrl, overwrite);
     }
 
     /** Invio su un server gia' individuato (usato dal batch per non ripetere la ricerca a ogni foto). */
-    static Result sendToServer(MagazzinoClient.Server srv, String rawCode, String dataUrl, boolean overwrite) {
+    static Result sendToServer(MagazzinoClient.Server srv, String rawCode, String description, String dataUrl, boolean overwrite) {
         if (srv == null) {
             return new Result(Status.UNAVAILABLE, "Magazzino non raggiungibile.", "", "", "", false);
         }
-        MagazzinoClient.UploadResult r = MagazzinoClient.uploadPhoto(srv, rawCode, dataUrl, overwrite);
+        MagazzinoClient.UploadResult r = MagazzinoClient.uploadPhoto(srv, rawCode, description, dataUrl, overwrite);
         if (r.ok) {
-            return new Result(Status.OK, r.message, r.itemCode, r.itemDescription, r.fileName, r.overwritten);
+            return new Result(Status.OK, r.message, r.itemCode, r.itemDescription, r.fileName, r.overwritten, r.draft);
         }
         if (r.status == 409 || "PHOTO_EXISTS".equals(r.code)) {
             return new Result(Status.PHOTO_EXISTS, r.message, r.itemCode, r.itemDescription, r.fileName, false);
@@ -113,7 +121,7 @@ final class PhotoSender {
             if (unique.containsKey(fileName)) continue;
             String dataUrl = PhotoStore.internalDataUrl(ctx, rec.raw);
             if (dataUrl == null) continue;
-            unique.put(fileName, new LocalPhoto(rec.raw, dataUrl, fileName));
+            unique.put(fileName, new LocalPhoto(rec.raw, rec.description, dataUrl, fileName));
         }
         return new ArrayList<LocalPhoto>(unique.values());
     }

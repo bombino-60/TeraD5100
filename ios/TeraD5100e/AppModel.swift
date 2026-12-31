@@ -293,10 +293,10 @@ final class AppModel: ObservableObject {
         !engine.host.isEmpty ? engine.host : host
     }
 
-    func uploadSinglePhoto(rawCode: String, dataUrl: String, overwrite: Bool, completion: @escaping (PhotoSendResult) -> Void) {
+    func uploadSinglePhoto(rawCode: String, description: String, dataUrl: String, overwrite: Bool, completion: @escaping (PhotoSendResult) -> Void) {
         let hint = hostHint
         DispatchQueue.global(qos: .userInitiated).async {
-            let res = PhotoSender.send(hostHint: hint, rawCode: rawCode, dataUrl: dataUrl, overwrite: overwrite)
+            let res = PhotoSender.send(hostHint: hint, rawCode: rawCode, description: description, dataUrl: dataUrl, overwrite: overwrite)
             DispatchQueue.main.async { completion(res) }
         }
     }
@@ -326,7 +326,7 @@ final class AppModel: ObservableObject {
             var stop = false
             for photo in photos {
                 if stop { progress.notSent += 1; continue }
-                let r = PhotoSender.sendToServer(srv, rawCode: photo.rawCode, dataUrl: photo.dataUrl, overwrite: false)
+                let r = PhotoSender.sendToServer(srv, rawCode: photo.rawCode, description: photo.description, dataUrl: photo.dataUrl, overwrite: false)
                 switch r.status {
                 case .ok: progress.sent += 1
                 case .photoExists: conflicts.append(BatchConflict(photo: photo, firstResult: r))
@@ -384,7 +384,7 @@ final class AppModel: ObservableObject {
             var stop = false
             for c in conflicts {
                 if stop { progress.notSent += 1; continue }
-                let r = PhotoSender.sendToServer(srv, rawCode: c.photo.rawCode, dataUrl: c.photo.dataUrl, overwrite: true)
+                let r = PhotoSender.sendToServer(srv, rawCode: c.photo.rawCode, description: c.photo.description, dataUrl: c.photo.dataUrl, overwrite: true)
                 switch r.status {
                 case .ok:
                     progress.sent += 1

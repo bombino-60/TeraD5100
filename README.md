@@ -343,8 +343,9 @@ Nello stesso dialogo **Dettaglio codice** c'è la sezione **Foto prodotto** con 
 - in **modalità Tempo reale** l'app cerca il server di **CRI Magazzino** (`Telefono come lettore (Wi-Fi)`):
   prova l'host del ricevitore sulla porta `48900`, poi la discovery UDP `CRIMAG_LETTORE_DISCOVER_V1`
   sulla porta `48901` e infine le porte `48900`-`48909`; invia `POST /api/tera-photo` con
-  `{ code, dataUrl, overwrite }`;
-- il PC risolve l'articolo dal codice letto (barcode, codice interno o GS1), salva la foto
+  `{ code, name, dataUrl, overwrite }`;
+- se l'articolo non esiste ancora ma l'app invia `name` (descrizione articolo) e foto, CRI Magazzino risponde 200 con `draft: true` e apre/precompila `Nuovo articolo` (nome, barcode e foto);
+- se l'articolo esiste, il PC lo risolve dal codice letto (barcode, codice interno o GS1), salva la foto
   nell'articolo (fonte `TeraD5100`) e come file **`foto_articoli/<codice rilevato>.jpg`** nella
   cartella dati di CRI Magazzino (es. `884838023703.jpg`);
 - se l'articolo ha **già una foto**, il server risponde `409 PHOTO_EXISTS` (con codice e descrizione
@@ -611,7 +612,7 @@ node tools\serve-apk.mjs --port 8080
   aggiunta in coda a HRI `(37)1`, dopo campo fisso (`374`) e dopo campo variabile (`GS+371`), codice
   non GS1 invariato.
 - `tests/PhotoClientTest.java` (MagazzinoClient, JVM con finto server HTTP): **7 controlli** — ping del
-  server `cri-magazzino`, invio foto (`code`, `dataUrl`, `overwrite`), risposta `409 PHOTO_EXISTS` con
+  server `cri-magazzino`, invio foto (`code`, `name`, `dataUrl`, `overwrite`), risposta `409 PHOTO_EXISTS` con
   dati articolo per la conferma, sovrascrittura con `overwrite: true`, parsing di `fileName`.
 - `tests/DecoderTest.java` (BarcodeDecoder + SensitiveScanner + ZXing, JVM): **30 controlli** con codici
   2D generati al volo — Data Matrix GS1 (diritto e con frame ruotato), Data Matrix con separatore GS,
