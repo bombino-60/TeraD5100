@@ -222,6 +222,7 @@ public class MainActivity extends Activity implements LinkClient.Listener {
 
     // Foto prodotto: ProductPhotoActivity restituisce il JPEG; poi invio a CRI Magazzino o salvataggio locale.
     private String pendingPhotoRaw = "";
+    private String pendingPhotoDescription = "";
     private PhotoSection pendingPhotoSection;
 
     /** Sezione Foto prodotto del dettaglio codice: pulsante Scatta oppure anteprima con X per rimuoverla. */
@@ -958,8 +959,10 @@ public class MainActivity extends Activity implements LinkClient.Listener {
     private void handleProductPhotoResult(int resultCode, Intent data) {
         final PhotoSection section = pendingPhotoSection;
         final String raw = pendingPhotoRaw == null ? "" : pendingPhotoRaw;
+        final String photoDescription = pendingPhotoDescription == null ? "" : pendingPhotoDescription;
         pendingPhotoSection = null;
         pendingPhotoRaw = "";
+        pendingPhotoDescription = "";
         if (section == null) return;
         if (resultCode != RESULT_OK || data == null) {
             applyPhotoSectionState(section);
@@ -1001,7 +1004,7 @@ public class MainActivity extends Activity implements LinkClient.Listener {
                 } else {
                     section.status.setTextColor(Ui.MUTED);
                     section.status.setText("Invio foto a CRI Magazzino...");
-                    uploadProductPhoto(raw, dataUrl, false, section);
+                    uploadProductPhoto(raw, dataUrl, false, section, photoDescription);
                 }
             });
         }, "terad5100-photo-internal").start();
@@ -2551,7 +2554,7 @@ public class MainActivity extends Activity implements LinkClient.Listener {
 
         final TextView photoBtn = Ui.button(this, "Scatta foto", Ui.ORANGE, 0xFFFFFFFF);
         photoBtn.setContentDescription("Scatta una foto del prodotto e inviala al magazzino");
-        photoBtn.setOnClickListener(v -> startProductPhotoCapture(rec, photoSection));
+        photoBtn.setOnClickListener(v -> startProductPhotoCapture(rec, photoSection, descEdit.getText().toString()));
         photoSection.takeBtn = photoBtn;
 
         final FrameLayout photoBox = new FrameLayout(this);
@@ -2727,7 +2730,7 @@ public class MainActivity extends Activity implements LinkClient.Listener {
         }, "terad5100-photo-remove").start();
     }
 
-    private void startProductPhotoCapture(final TeraEngine.Record rec, final PhotoSection section) {
+    private void startProductPhotoCapture(final TeraEngine.Record rec, final PhotoSection section, final String description) {
         if (!hasCameraPermission()) {
             requireCameraPermission();
             if (section != null && section.status != null) {
@@ -2738,6 +2741,7 @@ public class MainActivity extends Activity implements LinkClient.Listener {
         }
         if (section == null) return;
         pendingPhotoRaw = rec.raw == null ? "" : rec.raw;
+        pendingPhotoDescription = description == null ? "" : description.trim();
         pendingPhotoSection = section;
         setPhotoButtonBusy(section.takeBtn, true, "Apertura fotocamera...");
         section.status.setTextColor(Ui.MUTED);
@@ -2749,11 +2753,11 @@ public class MainActivity extends Activity implements LinkClient.Listener {
         startActivityForResult(i, REQ_PRODUCT_PHOTO);
     }
 
-    private void uploadProductPhoto(final String rawCode, final String dataUrl, final boolean overwrite, final PhotoSection section) {
+    private void uploadProductPhoto(final String rawCode, final String dataUrl, final boolean overwrite, final PhotoSection section, final String description) {
         new Thread(() -> {
             String hint = !connectedHost.isEmpty() ? connectedHost : host;
-            final String description = engine.descriptionForRaw(rawCode);
-            final PhotoSender.Result res = PhotoSender.send(hint, rawCode, description, dataUrl, overwrite);
+            final String desc = description == null ? "" : description;
+            final PhotoSender.Result res = PhotoSender.send(hint, rawCode, desc, dataUrl, overwrite);
             if (res.status == PhotoSender.Status.PHOTO_EXISTS) {
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
@@ -2768,7 +2772,7 @@ public class MainActivity extends Activity implements LinkClient.Listener {
                                     section.status.setTextColor(Ui.MUTED);
                                     section.status.setText("Sovrascrittura foto in corso...");
                                 }
-                                uploadProductPhoto(rawCode, dataUrl, true, section);
+                                uploadProductPhoto(rawCode, dataUrl, true, section, description);
                             })
                             .setNegativeButton("Annulla", (d, w) -> finishProductPhoto(section, false,
                                     "Foto non inviata: la foto esistente in magazzino non e' stata modificata."))
